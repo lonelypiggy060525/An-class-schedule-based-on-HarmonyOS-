@@ -1,8 +1,11 @@
 import { router } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
+import { picker } from '@kit.CoreFileKit';
+import { fileIo } from '@kit.CoreFileKit';
 import { ScheduleRepository } from '../repository/ScheduleRepository';
 import { WeekCalculator } from '../service/WeekCalculator';
 import { FormUpdateService } from '../service/FormUpdateService';
+import { Constants } from '../common/Constants';
 
 @Entry
 @Component
@@ -13,6 +16,15 @@ struct SettingsPage {
   @State tempDay: number = 1;
   @State showPicker: boolean = false;
   @State statusText: string = '';
+  @State accentColor: string = '#4F8DF5';
+  @State courseColors: string[] = [];
+  @State hexInput: string = '';
+  @State hexError: string = '';
+  @State sheetVisible: boolean = false;
+  @State editingIndex: number = -1;
+  @State bgMode: string = Constants.BG_MODE_NONE;
+  @State bgColor: string = '#FFFFFF';
+  @State bgImage: string = '';
 
   aboutToAppear(): void {
     const context: common.Context = getContext(this) as common.Context;
@@ -21,6 +33,11 @@ struct SettingsPage {
     this.tempYear = d.getFullYear();
     this.tempMonth = d.getMonth() + 1;
     this.tempDay = d.getDate();
+    this.accentColor = ScheduleRepository.getAccentColor(context);
+    this.courseColors = ScheduleRepository.getCourseColors(context);
+    this.bgMode = ScheduleRepository.getBgMode(context);
+    this.bgColor = ScheduleRepository.getBgColor(context);
+    this.bgImage = ScheduleRepository.getBgImage(context);
   }
 
   openPicker(): void {
@@ -46,6 +63,188 @@ struct SettingsPage {
     this.statusText = '已恢复默认（本学期开始默认本周一）';
   }
 
+  applyAccent(color: string): void {
+    if (!Constants.isValidHex(color)) {
+      return;
+    }
+    const context: common.Context = getContext(this) as common.Context;
+    this.accentColor = color;
+    ScheduleRepository.setAccentColor(context, color);
+    FormUpdateService.pushUpdates(context);
+    this.statusText = '主色调已更新';
+  }
+
+  applyCustomAccent(): void {
+    const v = this.hexInput.trim();
+    if (Constants.isValidHex(v)) {
+      this.hexError = '';
+      this.applyAccent(v);
+    } else {
+      this.hexError = '格式不正确，示例：#4F8DF5';
+    }
+  }
+
+  savePalette(list: string[]): void {
+    const context: common.Context = getContext(this) as common.Context;
+    this.courseColors = list;
+    ScheduleRepository.setCourseColors(context, list);
+    FormUpdateService.pushUpdates(context);
+    this.statusText = '课程配色已更新';
+  }
+
+  addSwatch(): void {
+    if (this.courseColors.length >= Constants.MAX_COURSE_COLORS) {
+      this.statusText = `最多 ${Constants.MAX_COURSE_COLORS} 个颜色`;
+      return;
+    }
+    let pick = '';
+    for (const c of Constants.COLOR_POOL) {
+      if (this.courseColors.indexOf(c) < 0 && c !== this.accentColor) {
+        pick = c;
+        break;
+      }
+    }
+    if (pick.length === 0) {
+      pick = '#8A6FE8';
+    }
+    const list: string[] = [];
+    for (const c of this.courseColors) {
+      list.push(c);
+    }
+    list.push(pick);
+    this.savePalette(list);
+  }
+
+  removeSwatch(index: number): void {
+    if (this.courseColors.length <= 1) {
+      this.statusText = '至少保留 1 个颜色';
+      return;
+    }
+    const list: string[] = [];
+    for (let i = 0; i < this.courseColors.length; i++) {
+      if (i !== index) {
+        list.push(this.courseColors[i]);
+      }
+    }
+    this.savePalette(list);
+  }
+
+  resetPalette(): void {
+    this.savePalette(Constants.COURSE_COLORS.slice());
+  }
+
+  openColorSheet(index: number): void {
+    this.editingIndex = index;
+    this.sheetVisible = true;
+  }
+
+  pickSheetColor(color: string): void {
+    if (this.editingIndex >= 0 && this.editingIndex < this.courseColors.length) {
+      const list: string[] = [];
+      for (let i = 0; i < this.courseColors.length; i++) {
+        list.push(i === this.editingIndex ? color : this.courseColors[i]);
+      }
+      this.savePalette(list);
+    }
+    this.sheetVisible = false;
+  }
+
+  applyBgColor(c: string): void {
+    const context: common.Context = getContext(this) as common.Context;
+    this.bgMode = Constants.BG_MODE_COLOR;
+    this.bgColor = c;
+    ScheduleRepository.setBgMode(context, Constants.BG_MODE_COLOR);
+    ScheduleRepository.setBgColor(context, c);
+    FormUpdateService.pushUpdates(context);
+    this.statusText = '背景色已更新';
+  }
+
+  async importBgImage(): Promise<void> {
+    const context: common.Context = getContext(this) as common.Context;
+    const documentPicker = new picker.DocumentViewPicker(context);
+    const options = new picker.DocumentSelectOptions();
+    options.maxSelectNumber = 1;
+    options.fileSuffixFilters = ['PNG|.png', 'JPG|.jpg', 'JPEG|.jpeg', 'WEBP|.webp', 'BMP|.bmp'];
+    try {
+      const uris: Array<string> = await documentPicker.select(options);
+      if (uris.length === 0) {
+        return;
+      }
+      const dest = `${context.filesDir}/schedule_bg_${Date.now()}.jpg`;
+      const srcFd = fileIo.openSync(uris[0], fileIo.OpenMode.READ_ONLY).fd;
+      const dstFd = fileIo.openSync(dest, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC).fd;
+      const buf = new ArrayBuffer(1024 * 1024);
+      let n = fileIo.readSync(srcFd, buf);
+      while (n > 0) {
+        fileIo.writeSync(dstFd, buf.slice(0, n));
+        n = fileIo.readSync(srcFd, buf);
+      }
+      fileIo.closeSync(srcFd);
+      fileIo.closeSync(dstFd);
+      const stat = fileIo.statSync(dest);
+      if (stat.size <= 0) {
+        this.statusText = '导入失败：文件内容为空';
+        return;
+      }
+      ScheduleRepository.setBgMode(context, Constants.BG_MODE_IMAGE);
+      ScheduleRepository.setBgImage(context, dest);
+      this.bgMode = Constants.BG_MODE_IMAGE;
+      this.bgImage = dest;
+      FormUpdateService.pushUpdates(context);
+      this.statusText = '背景图已导入';
+    } catch (e) {
+      this.statusText = `导入失败: ${JSON.stringify(e)}`;
+    }
+  }
+
+  removeBg(): void {
+    const context: common.Context = getContext(this) as common.Context;
+    ScheduleRepository.setBgMode(context, Constants.BG_MODE_NONE);
+    this.bgMode = Constants.BG_MODE_NONE;
+    FormUpdateService.pushUpdates(context);
+    this.statusText = '已恢复默认背景';
+  }
+
+  @Builder
+  swatchRow(color: string, index: number) {
+    Row() {
+      Row() {
+      }
+      .width(28)
+      .height(28)
+      .borderRadius(6)
+      .backgroundColor(color)
+      .onClick(() => this.openColorSheet(index))
+
+      Text(color)
+        .fontSize(13)
+        .fontColor('#555555')
+        .margin({ left: 10 })
+
+      Blank()
+
+      Button('修改')
+        .fontSize(12)
+        .fontColor('#3C6FE1')
+        .backgroundColor('#FFFFFF')
+        .height(28)
+        .margin({ right: 6 })
+        .onClick(() => this.openColorSheet(index))
+
+      Button('删')
+        .fontSize(12)
+        .fontColor('#E85A6A')
+        .backgroundColor('#FFF0F0')
+        .height(28)
+        .onClick(() => this.removeSwatch(index))
+    }
+    .width('100%')
+    .padding(10)
+    .backgroundColor('#F6F8FB')
+    .borderRadius(8)
+    .margin({ bottom: 8 })
+  }
+
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
       Column() {
@@ -57,7 +256,7 @@ struct SettingsPage {
           }
           .width(34)
           .height(34)
-          .backgroundColor('#4F8DF5')
+          .backgroundColor(this.accentColor)
           .onClick(() => { router.back(); })
 
           Text('设置')
@@ -69,57 +268,224 @@ struct SettingsPage {
         .height(56)
         .padding({ left: 12, right: 12 })
 
-        Column() {
-          Row() {
-            Text('学期开始（第1周的周一）')
-              .fontSize(14)
-              .fontColor('#333333')
-            Blank()
-            Text(this.semesterStart)
-              .fontSize(14)
-              .fontColor('#4F8DF5')
-            Button('选择')
-              .fontSize(12)
-              .fontColor(Color.White)
-              .backgroundColor('#4F8DF5')
-              .height(28)
-              .margin({ left: 8 })
-              .onClick(() => this.openPicker())
-          }
-          .width('100%')
-          .padding(12)
-          .backgroundColor('#F6F8FB')
-          .borderRadius(8)
+        Scroll() {
+          Column() {
+            Row() {
+              Text('学期开始（第1周的周一）')
+                .fontSize(14)
+                .fontColor('#333333')
+              Blank()
+              Text(this.semesterStart)
+                .fontSize(14)
+                .fontColor(this.accentColor)
+              Button('选择')
+                .fontSize(12)
+                .fontColor(Color.White)
+                .backgroundColor(this.accentColor)
+                .height(28)
+                .margin({ left: 8 })
+                .onClick(() => this.openPicker())
+            }
+            .width('100%')
+            .padding(12)
+            .backgroundColor('#F6F8FB')
+            .borderRadius(8)
 
-          Text('当前是第 ' + WeekCalculator.getCurrentWeek(this.semesterStart) + ' 周')
-            .fontSize(13)
-            .fontColor('#3AA677')
+            Text('当前是第 ' + WeekCalculator.getCurrentWeek(this.semesterStart) + ' 周')
+              .fontSize(13)
+              .fontColor('#3AA677')
+              .margin({ top: 8 })
+
+            Divider().color('#EEEEEE').margin({ top: 16, bottom: 12 })
+
+            Text('主色调（按钮、高亮、卡片会一起变）')
+              .fontSize(13)
+              .fontColor('#333333')
+              .fontWeight(FontWeight.Bold)
+
+            Row() {
+              ForEach(Constants.PRESET_ACCENTS, (c: string, idx: number) => {
+                Column() {
+                  Row() {
+                    if (this.accentColor === c) {
+                      Text('✓')
+                        .fontSize(11)
+                        .fontColor(Color.White)
+                    }
+                  }
+                  .width(30)
+                  .height(30)
+                  .borderRadius(15)
+                  .backgroundColor(c)
+                  .justifyContent(FlexAlign.Center)
+                  .border({ width: this.accentColor === c ? 2.5 : 1, color: this.accentColor === c ? '#333333' : '#DDDDDD' })
+                  .onClick(() => this.applyAccent(c))
+                }
+                .margin({ right: 10, bottom: 8 })
+              }, (c: string, idx: number) => `accent-${c}`)
+            }
+            .width('100%')
+
+            Row() {
+              TextInput({ text: this.hexInput, placeholder: '自定义色值，如 #4F8DF5' })
+                .height(38)
+                .layoutWeight(1)
+                .backgroundColor('#F5F7FA')
+                .borderRadius(8)
+                .onChange((value: string) => { this.hexInput = value; })
+              Button('应用')
+                .fontSize(13)
+                .fontColor(Color.White)
+                .backgroundColor(this.accentColor)
+                .height(38)
+                .margin({ left: 8 })
+                .onClick(() => this.applyCustomAccent())
+            }
+            .width('100%')
+            .margin({ top: 4 })
+
+            if (this.hexError.length > 0) {
+              Text(this.hexError)
+                .fontSize(12)
+                .fontColor('#E85A6A')
+                .margin({ top: 4 })
+            }
+
+            Divider().color('#EEEEEE').margin({ top: 16, bottom: 12 })
+
+            Text('背景（主页与桌面卡片跟随）')
+              .fontSize(13)
+              .fontColor('#333333')
+              .fontWeight(FontWeight.Bold)
+
+            Row() {
+              ForEach(Constants.BG_COLORS, (c: string, idx: number) => {
+                Row() {
+                  if (this.bgMode === Constants.BG_MODE_COLOR && this.bgColor === c) {
+                    Text('✓')
+                      .fontSize(10)
+                      .fontColor('#333333')
+                  }
+                }
+                .width(32)
+                .height(32)
+                .borderRadius(6)
+                .backgroundColor(c)
+                .border({ width: 1.5, color: this.bgMode === Constants.BG_MODE_COLOR && this.bgColor === c ? this.accentColor : '#DDDDDD' })
+                .justifyContent(FlexAlign.Center)
+                .margin({ right: 8, bottom: 8 })
+                .onClick(() => this.applyBgColor(c))
+              }, (c: string, idx: number) => `bg-${c}`)
+            }
+            .width('100%')
+
+            if (this.bgMode === Constants.BG_MODE_IMAGE) {
+              Image(`file://${this.bgImage}`)
+                .width('100%')
+                .height(120)
+                .objectFit(ImageFit.Cover)
+                .borderRadius(8)
+                .margin({ top: 8 })
+              Row() {
+                Text('已导入背景图')
+                  .fontSize(12)
+                  .fontColor('#3AA677')
+                Blank()
+                Button('移除背景')
+                  .fontSize(12)
+                  .fontColor('#E85A6A')
+                  .backgroundColor('#FFF0F0')
+                  .height(28)
+                  .onClick(() => this.removeBg())
+              }
+              .width('100%')
+              .padding(10)
+              .backgroundColor('#F6F8FB')
+              .borderRadius(8)
+              .margin({ top: 4 })
+            } else {
+              Row() {
+                Button('导入背景图')
+                  .fontSize(13)
+                  .fontColor(Color.White)
+                  .backgroundColor(this.accentColor)
+                  .height(36)
+                  .layoutWeight(1)
+                  .onClick(() => this.importBgImage())
+                Button('无背景')
+                  .fontSize(13)
+                  .fontColor(this.bgMode === Constants.BG_MODE_NONE ? Color.White : '#666666')
+                  .backgroundColor(this.bgMode === Constants.BG_MODE_NONE ? this.accentColor : '#F0F2F5')
+                  .height(36)
+                  .layoutWeight(1)
+                  .margin({ left: 10 })
+                  .onClick(() => this.removeBg())
+              }
+              .width('100%')
+              .margin({ top: 4 })
+            }
+
+            Divider().color('#EEEEEE').margin({ top: 16, bottom: 12 })
+
+            Row() {
+              Text('课程配色（添加课程用的色板）')
+                .fontSize(13)
+                .fontColor('#333333')
+                .fontWeight(FontWeight.Bold)
+              Blank()
+              Button('重置默认')
+                .fontSize(12)
+                .fontColor('#888888')
+                .backgroundColor('#F0F2F5')
+                .height(28)
+                .onClick(() => this.resetPalette())
+            }
+            .width('100%')
+
+            Column() {
+              ForEach(this.courseColors, (color: string, index: number) => {
+                this.swatchRow(color, index)
+              }, (color: string, index: number) => `swatch-${color}`)
+            }
+            .width('100%')
             .margin({ top: 8 })
 
-          if (this.statusText.length > 0) {
-            Text(this.statusText)
-              .fontSize(12)
-              .fontColor('#888888')
-              .margin({ top: 8 })
+            Button('＋ 添加一个颜色')
+              .fontSize(13)
+              .fontColor(this.accentColor)
+              .backgroundColor(Constants.lighten(this.accentColor, 0.92))
+              .width('100%')
+              .height(40)
+              .onClick(() => this.addSwatch())
+
+            if (this.statusText.length > 0) {
+              Text(this.statusText)
+                .fontSize(12)
+                .fontColor('#888888')
+                .margin({ top: 12 })
+            }
+
+            Button('恢复默认学期日期（本周一）')
+              .fontSize(14)
+              .fontColor('#E85A6A')
+              .backgroundColor('#FFF0F0')
+              .width('100%')
+              .height(40)
+              .margin({ top: 20 })
+              .onClick(() => this.resetAll())
+
+            Text('节次时间默认：08:00 / 08:50 / 10:00 / 10:50 / 14:00 / 14:50 / 16:00 / 16:50 / 19:00 / 19:50')
+              .fontSize(11)
+              .fontColor('#AAAAAA')
+              .textAlign(TextAlign.Center)
+              .margin({ top: 24, bottom: 8 })
           }
-
-          Button('恢复默认（本周一）')
-            .fontSize(14)
-            .fontColor('#E85A6A')
-            .backgroundColor('#FFF0F0')
-            .width('90%')
-            .height(40)
-            .margin({ top: 32 })
-            .onClick(() => this.resetAll())
-
-          Text('节次时间默认：08:00 / 08:50 / 10:00 / 10:50 / 14:00 / 14:50 / 16:00 / 16:50 / 19:00 / 19:50')
-            .fontSize(11)
-            .fontColor('#AAAAAA')
-            .textAlign(TextAlign.Center)
-            .margin({ top: 32 })
+          .width('100%')
+          .padding(16)
         }
         .width('100%')
-        .padding(16)
+        .layoutWeight(1)
+        .scrollBar(BarState.Off)
       }
       .width('100%')
       .height('100%')
@@ -133,7 +499,7 @@ struct SettingsPage {
               Button('完成')
                 .fontSize(14)
                 .fontColor(Color.White)
-                .backgroundColor('#4F8DF5')
+                .backgroundColor(this.accentColor)
                 .height(30)
                 .onClick(() => this.saveSemesterStart())
             }
@@ -163,6 +529,58 @@ struct SettingsPage {
           .shadow({ radius: 20, color: 'rgba(0,0,0,0.15)' })
         }
         .width('100%')
+      }
+
+      if (this.sheetVisible) {
+        Column() {
+          Blank()
+          Column() {
+            Row() {
+              Text('更换这个颜色')
+                .fontSize(16)
+                .fontWeight(FontWeight.Bold)
+              Blank()
+              Button('取消')
+                .fontSize(14)
+                .fontColor('#888888')
+                .backgroundColor(Color.Transparent)
+                .height(32)
+                .onClick(() => { this.sheetVisible = false; })
+            }
+            .width('100%')
+            .padding({ left: 16, right: 8, top: 8, bottom: 4 })
+
+            Flex({ wrap: FlexWrap.Wrap }) {
+              ForEach(Constants.COLOR_POOL, (c: string, idx: number) => {
+                Column() {
+                  Row() {
+                    if (this.editingIndex >= 0 && this.editingIndex < this.courseColors.length &&
+                      this.courseColors[this.editingIndex] === c) {
+                      Text('✓')
+                        .fontSize(11)
+                        .fontColor(Color.White)
+                    }
+                  }
+                  .width(38)
+                  .height(38)
+                  .borderRadius(19)
+                  .backgroundColor(c)
+                  .justifyContent(FlexAlign.Center)
+                  .margin({ left: 6, right: 6, top: 6, bottom: 6 })
+                  .onClick(() => this.pickSheetColor(c))
+                }
+              }, (c: string, idx: number) => `sheet-${idx}`)
+            }
+            .width('100%')
+            .padding(10)
+          }
+          .width('100%')
+          .backgroundColor('#FFFFFF')
+          .borderRadius({ topLeft: 16, topRight: 16 })
+          .shadow({ radius: 20, color: 'rgba(0,0,0,0.15)' })
+        }
+        .width('100%')
+        .backgroundColor('rgba(0,0,0,0.3)')
       }
     }
     .width('100%')

@@ -19,17 +19,33 @@ struct Index {
   @State currentWeek: number = 1;
   @State semesterStart: string = '';
   @State todayWeekday: number = 1;
+  @State accentColor: string = Constants.DEFAULT_COLOR;
+  @State bgMode: string = Constants.BG_MODE_NONE;
+  @State bgColor: string = '#FFFFFF';
+  @State bgImage: string = '';
 
   aboutToAppear(): void {
     const context: common.Context = getContext(this) as common.Context;
     this.semesterStart = ScheduleRepository.getSemesterStart(context);
     this.currentWeek = WeekCalculator.getCurrentWeek(this.semesterStart);
     this.todayWeekday = WeekCalculator.getTodayWeekday();
+    this.accentColor = ScheduleRepository.getAccentColor(context);
+    this.loadTheme();
     this.loadCourses();
   }
 
   onPageShow(): void {
+    const context: common.Context = getContext(this) as common.Context;
+    this.accentColor = ScheduleRepository.getAccentColor(context);
+    this.loadTheme();
     this.loadCourses();
+  }
+
+  loadTheme(): void {
+    const context: common.Context = getContext(this) as common.Context;
+    this.bgMode = ScheduleRepository.getBgMode(context);
+    this.bgColor = ScheduleRepository.getBgColor(context);
+    this.bgImage = ScheduleRepository.getBgImage(context);
   }
 
   loadCourses(): void {
@@ -113,7 +129,7 @@ struct Index {
       if (course.location.length > 0) {
         Text(course.location)
           .fontSize(10)
-          .fontColor('rgba(255,255,255,0.9)')
+          .fontColor('rgba(255,255,255,0.3)')
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .width('100%')
@@ -133,7 +149,7 @@ struct Index {
     Row() {
       Text('＋')
         .fontSize(16)
-        .fontColor('rgba(60,140,255,0.4)')
+        .fontColor(Constants.toRgba(this.accentColor, 0.4))
     }
     .width('100%')
     .height('100%')
@@ -142,8 +158,24 @@ struct Index {
   }
 
   build() {
-    Column() {
-      Row() {
+    Stack() {
+      if (this.bgMode === Constants.BG_MODE_IMAGE && this.bgImage.length > 0) {
+        Image(`file://${this.bgImage}`)
+          .width('100%')
+          .height('100%')
+          .objectFit(ImageFit.Cover)
+        Column()
+          .width('100%')
+          .height('100%')
+          .backgroundColor('rgba(255,255,255,0.5)')
+      } else if (this.bgMode === Constants.BG_MODE_COLOR) {
+        Column()
+          .width('100%')
+          .height('100%')
+          .backgroundColor(this.bgColor)
+      }
+      Column() {
+        Row() {
         Column() {
           Text('第')
             .fontSize(12)
@@ -159,7 +191,10 @@ struct Index {
           Button(item.label)
             .fontSize(12)
             .fontColor(item.active ? Color.White : '#333333')
-            .backgroundColor(item.active ? '#4F8DF5' : '#F0F2F5')
+            .backgroundColor(item.active ? this.accentColor : '#F0F2F5')
+            .fontWeight(item.active ? FontWeight.Bold : FontWeight.Normal)
+            .borderRadius(item.active ? 15 : 6)
+            .shadow(item.active ? { radius: 8, color: `${this.accentColor}66`, offsetY: 2 } : { radius: 0, color: Color.Transparent })
             .height(30)
             .margin({ left: 4 })
             .onClick(() => { this.currentWeek = item.week; })
@@ -169,18 +204,25 @@ struct Index {
 
         Row() {
           Button('导入')
-            .fontSize(13)
+            .fontSize(12)
             .fontColor(Color.White)
-            .backgroundColor('#3AA677')
+            .backgroundColor(this.accentColor)
             .height(30)
             .onClick(() => { router.pushUrl({ url: 'pages/ImportPage' }); })
           Button('设置')
-            .fontSize(13)
+            .fontSize(12)
             .fontColor(Color.White)
-            .backgroundColor('#2BA8C9')
+            .backgroundColor(this.accentColor)
             .height(30)
-            .margin({ left: 8 })
+            .margin({ left: 6 })
             .onClick(() => { router.pushUrl({ url: 'pages/SettingsPage' }); })
+          Button('管理')
+            .fontSize(12)
+            .fontColor(Color.White)
+            .backgroundColor(this.accentColor)
+            .height(30)
+            .margin({ left: 6 })
+            .onClick(() => { router.pushUrl({ url: 'pages/CourseManagePage' }); })
           Button({ type: ButtonType.Circle }) {
             Text('+')
               .fontSize(20)
@@ -188,8 +230,8 @@ struct Index {
           }
           .width(32)
           .height(32)
-          .margin({ left: 8 })
-          .backgroundColor('#F08A3C')
+          .margin({ left: 6 })
+          .backgroundColor(this.accentColor)
           .onClick(() => { this.openAddCourse(this.todayWeekday, 1); })
         }
       }
@@ -203,6 +245,9 @@ struct Index {
       .width('100%')
       .layoutWeight(1)
       .padding({ left: 8, right: 8, bottom: 12 })
+      }
+      .width('100%')
+      .height('100%')
     }
     .width('100%')
     .height('100%')
@@ -229,7 +274,7 @@ struct Index {
             Text(name)
               .fontSize(13)
               .fontWeight(this.isToday(idx + 1) ? FontWeight.Bold : FontWeight.Normal)
-              .fontColor(this.isToday(idx + 1) ? '#3C6FE1' : '#333333')
+              .fontColor(this.isToday(idx + 1) ? this.accentColor : '#333333')
             Text(this.weekDateLabel(idx + 1))
               .fontSize(10)
               .fontColor('#999999')
@@ -237,7 +282,7 @@ struct Index {
           .width('18%')
           .height(40)
           .justifyContent(FlexAlign.Center)
-          .backgroundColor(this.isToday(idx + 1) ? '#E8F0FE' : Color.Transparent)
+          .backgroundColor(this.isToday(idx + 1) ? Constants.lighten(this.accentColor, 0.9) : Color.Transparent)
           .borderRadius(8)
         }, (name: string, idx: number) => `${name}-${idx}`)
       }

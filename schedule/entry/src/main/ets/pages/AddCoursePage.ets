@@ -23,10 +23,15 @@ struct AddCoursePage {
   @State pickerMode: number = 0;
   @State pickerVisible: boolean = false;
   @State pickerOptions: string[] = [];
+  @State accentColor: string = Constants.DEFAULT_COLOR;
+  @State courseColors: string[] = [];
 
   pickerTitles: string[] = ['开始节次', '结束节次', '开始周', '结束周'];
 
   aboutToAppear(): void {
+    const context: common.Context = getContext(this) as common.Context;
+    this.accentColor = ScheduleRepository.getAccentColor(context);
+    this.courseColors = ScheduleRepository.getCourseColors(context);
     const params = router.getParams() as Record<string, Object>;
     if (params) {
       const presetDay = params['presetDay'] as number;
@@ -49,7 +54,15 @@ struct AddCoursePage {
             break;
           }
         }
+      } else {
+        const context: common.Context = getContext(this) as common.Context;
+        const shades: string[] = Constants.shadesOf(this.accentColor, 8);
+        this.color = shades[ScheduleRepository.getCourses(context).length % shades.length];
       }
+    } else {
+      const context: common.Context = getContext(this) as common.Context;
+      const shades: string[] = Constants.shadesOf(this.accentColor, 8);
+      this.color = shades[ScheduleRepository.getCourses(context).length % shades.length];
     }
   }
 
@@ -111,7 +124,7 @@ struct AddCoursePage {
         Button(name)
           .fontSize(13)
           .fontColor(this.dayOfWeek === idx + 1 ? Color.White : '#333333')
-          .backgroundColor(this.dayOfWeek === idx + 1 ? '#4F8DF5' : '#F0F2F5')
+          .backgroundColor(this.dayOfWeek === idx + 1 ? this.accentColor : '#F0F2F5')
           .height(34)
           .layoutWeight(1)
           .margin({ left: 3, right: 3 })
@@ -175,7 +188,7 @@ struct AddCoursePage {
         .onClick(() => { this.openSectionPicker(3); })
       Text(this.weekTypeText())
         .fontSize(12)
-        .fontColor('#3AA677')
+        .fontColor(this.accentColor)
         .margin({ left: 8 })
     }
     .width('100%')
@@ -203,7 +216,7 @@ struct AddCoursePage {
         Button(item.label)
           .fontSize(13)
           .fontColor(this.weekType === item.value ? Color.White : '#333333')
-          .backgroundColor(this.weekType === item.value ? '#3AA677' : '#F0F2F6')
+          .backgroundColor(this.weekType === item.value ? this.accentColor : '#F0F2F6')
           .height(34)
           .margin({ left: 6 })
           .onClick(() => { this.weekType = item.value; })
@@ -221,29 +234,60 @@ struct AddCoursePage {
     return list;
   }
 
+  accentShades(): string[] {
+    return Constants.shadesOf(this.accentColor, 8);
+  }
+
   @Builder
   colorRow() {
-    Row() {
-      Text('颜色')
-        .fontSize(14)
-        .fontColor('#555555')
-        .width(80)
-      ForEach(Constants.COURSE_COLORS, (c: string, idx: number) => {
-        Row() {
-          if (this.color === c) {
-            Text('✓')
-              .fontSize(12)
-              .fontColor(Color.White)
+    Column() {
+      Row() {
+        Text('同色系（随主色调）')
+          .fontSize(12)
+          .fontColor('#888888')
+          .width(80)
+        ForEach(this.accentShades(), (c: string, idx: number) => {
+          Row() {
+            if (this.color === c) {
+              Text('✓')
+                .fontSize(12)
+                .fontColor(Color.White)
+            }
           }
-        }
-        .width(28)
-        .height(28)
-        .borderRadius(14)
-        .backgroundColor(c)
-        .justifyContent(FlexAlign.Center)
-        .margin({ left: 6 })
-        .onClick(() => { this.color = c; })
-      }, (c: string, idx: number) => `color-${idx}`)
+          .width(28)
+          .height(28)
+          .borderRadius(14)
+          .backgroundColor(c)
+          .justifyContent(FlexAlign.Center)
+          .margin({ left: 6, top: 4, bottom: 4 })
+          .onClick(() => { this.color = c; })
+        }, (c: string, idx: number) => `shade-${idx}`)
+      }
+      .width('100%')
+
+      Flex({ wrap: FlexWrap.Wrap }) {
+        Text('色板')
+          .fontSize(12)
+          .fontColor('#888888')
+          .width(80)
+        ForEach(this.courseColors, (c: string, idx: number) => {
+          Row() {
+            if (this.color === c) {
+              Text('✓')
+                .fontSize(12)
+                .fontColor(Color.White)
+            }
+          }
+          .width(28)
+          .height(28)
+          .borderRadius(14)
+          .backgroundColor(c)
+          .justifyContent(FlexAlign.Center)
+          .margin({ left: 6, top: 4, bottom: 4 })
+          .onClick(() => { this.color = c; })
+        }, (c: string, idx: number) => `color-${idx}`)
+      }
+      .width('100%')
     }
     .width('100%')
     .padding({ top: 6, bottom: 6 })
@@ -440,7 +484,7 @@ struct AddCoursePage {
               .fontSize(16)
               .fontWeight(FontWeight.Bold)
               .fontColor(Color.White)
-              .backgroundColor('#4F8DF5')
+              .backgroundColor(this.accentColor)
               .width('100%')
               .height(46)
               .margin({ top: 10 })

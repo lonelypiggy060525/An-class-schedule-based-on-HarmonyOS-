@@ -3,6 +3,7 @@ import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { picker } from '@kit.CoreFileKit';
 import { Course } from '../model/Course';
+import { Constants } from '../common/Constants';
 import { ScheduleRepository } from '../repository/ScheduleRepository';
 import { IcsParser } from '../service/IcsParser';
 import { FormUpdateService } from '../service/FormUpdateService';
@@ -19,6 +20,12 @@ struct ImportPage {
   @State candidates: ImportCandidate[] = [];
   @State importing: boolean = false;
   @State allChecked: boolean = true;
+  @State accentColor: string = Constants.DEFAULT_COLOR;
+
+  aboutToAppear(): void {
+    const context: common.Context = getContext(this) as common.Context;
+    this.accentColor = ScheduleRepository.getAccentColor(context);
+  }
 
   startPick(): void {
     const context: common.Context = getContext(this) as common.Context;
@@ -92,6 +99,9 @@ struct ImportPage {
     const existing = ScheduleRepository.getCourses(context);
     let added = 0;
     for (const c of selected) {
+      if (c.color.length === 0) {
+        c.color = Constants.shadeFor(this.accentColor, `${c.name}-${c.dayOfWeek}-${c.startSection}`);
+      }
       let dup = false;
       for (const ec of existing) {
         if (ec.name === c.name && ec.dayOfWeek === c.dayOfWeek &&
@@ -121,7 +131,7 @@ struct ImportPage {
         }
         .width(34)
         .height(34)
-        .backgroundColor('#4F8DF5')
+        .backgroundColor(this.accentColor)
         .onClick(() => { router.back(); })
 
         Text('导入课程')
@@ -137,7 +147,7 @@ struct ImportPage {
         Button('选择 .ics 文件')
           .fontSize(15)
           .fontColor(Color.White)
-          .backgroundColor('#3AA677')
+          .backgroundColor(this.accentColor)
           .width('70%')
           .height(42)
           .margin({ top: 24 })
@@ -205,7 +215,7 @@ struct ImportPage {
                   if (item.course.location.length > 0) {
                     Text(item.course.location)
                       .fontSize(11)
-                      .fontColor('#3AA677')
+                      .fontColor(this.accentColor)
                   }
                 }
                 .width('100%')
@@ -223,7 +233,7 @@ struct ImportPage {
             .fontSize(16)
             .fontWeight(FontWeight.Bold)
             .fontColor(Color.White)
-            .backgroundColor('#4F8DF5')
+            .backgroundColor(this.accentColor)
             .width('90%')
             .height(46)
             .margin({ top: 10, bottom: 12 })

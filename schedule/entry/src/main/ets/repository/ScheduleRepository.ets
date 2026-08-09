@@ -98,4 +98,82 @@ export class ScheduleRepository {
     ScheduleRepository.prefs?.putSync(Constants.KEY_SEMESTER_START, startDate);
     ScheduleRepository.prefs?.flush();
   }
+
+  static getAccentColor(context: common.Context): string {
+    ScheduleRepository.init(context);
+    const str = ScheduleRepository.prefs?.getSync(Constants.KEY_ACCENT_COLOR, '') as string;
+    if (Constants.isValidHex(str)) {
+      return str;
+    }
+    return Constants.DEFAULT_COLOR;
+  }
+
+  static setAccentColor(context: common.Context, color: string): void {
+    ScheduleRepository.init(context);
+    ScheduleRepository.prefs?.putSync(Constants.KEY_ACCENT_COLOR, color);
+    ScheduleRepository.prefs?.flush();
+  }
+
+  static getCourseColors(context: common.Context): string[] {
+    ScheduleRepository.init(context);
+    const str = ScheduleRepository.prefs?.getSync(Constants.KEY_COURSE_COLORS, '') as string;
+    const list: string[] = [];
+    if (str && str.length > 0) {
+      try {
+        const arr = JSON.parse(str) as string[];
+        for (const c of arr) {
+          if (Constants.isValidHex(c) && list.indexOf(c) < 0) {
+            list.push(c);
+          }
+        }
+      } catch (e) {
+      }
+    }
+    if (list.length === 0) {
+      for (const c of Constants.COURSE_COLORS) {
+        list.push(c);
+      }
+    }
+    return list;
+  }
+
+  static setCourseColors(context: common.Context, colors: string[]): void {
+    ScheduleRepository.init(context);
+    ScheduleRepository.prefs?.putSync(Constants.KEY_COURSE_COLORS, JSON.stringify(colors));
+    ScheduleRepository.prefs?.flush();
+  }
+
+  static getBgMode(context: common.Context): string {
+    ScheduleRepository.init(context);
+    return ScheduleRepository.prefs?.getSync(Constants.KEY_BG_MODE, Constants.BG_MODE_NONE) as string;
+  }
+
+  static setBgMode(context: common.Context, mode: string): void {
+    ScheduleRepository.init(context);
+    ScheduleRepository.prefs?.putSync(Constants.KEY_BG_MODE, mode);
+    ScheduleRepository.prefs?.flush();
+  }
+
+  static getBgColor(context: common.Context): string {
+    ScheduleRepository.init(context);
+    const str = ScheduleRepository.prefs?.getSync(Constants.KEY_BG_COLOR, '#FFFFFF') as string;
+    return Constants.isValidHex(str) ? str : '#FFFFFF';
+  }
+
+  static setBgColor(context: common.Context, color: string): void {
+    ScheduleRepository.init(context);
+    ScheduleRepository.prefs?.putSync(Constants.KEY_BG_COLOR, color);
+    ScheduleRepository.prefs?.flush();
+  }
+
+  static getBgImage(context: common.Context): string {
+    ScheduleRepository.init(context);
+    return ScheduleRepository.prefs?.getSync(Constants.KEY_BG_IMAGE, '') as string;
+  }
+
+  static setBgImage(context: common.Context, path: string): void {
+    ScheduleRepository.init(context);
+    ScheduleRepository.prefs?.putSync(Constants.KEY_BG_IMAGE, path);
+    ScheduleRepository.prefs?.flush();
+  }
 }

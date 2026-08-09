@@ -6,6 +6,11 @@ struct WidgetCard {
   @LocalStorageProp('weekText') weekText: string = '';
   @LocalStorageProp('weekdayText') weekdayText: string = '';
   @LocalStorageProp('emptyText') emptyText: string = '';
+  @LocalStorageProp('accentColor') accentColor: string = '#4F8DF5';
+  @LocalStorageProp('cardBg') cardBg: string = '#E9F1FE';
+  @LocalStorageProp('widgetBgMode') widgetBgMode: string = 'none';
+  @LocalStorageProp('widgetBgColor') widgetBgColor: string = '#FFFFFF';
+  @LocalStorageProp('widgetBgImage') widgetBgImage: string = '';
   @LocalStorageProp('courseName0') courseName0: string = '';
   @LocalStorageProp('courseInfo0') courseInfo0: string = '';
   @LocalStorageProp('courseTime0') courseTime0: string = '';
@@ -104,7 +109,7 @@ struct WidgetCard {
 
         Text(this.timeAt(index))
           .fontSize(10)
-          .fontColor('#3C6FE1')
+          .fontColor(this.accentColor)
       }
       .width('100%')
       .padding(5)
@@ -114,43 +119,54 @@ struct WidgetCard {
   }
 
   build() {
-    Column() {
-      Row() {
-        Text(this.weekdayText)
-          .fontSize(13)
-          .fontWeight(FontWeight.Bold)
-          .fontColor('#FFFFFF')
-        Text(this.weekText)
-          .fontSize(11)
-          .fontColor('rgba(255,255,255,0.85)')
-          .margin({ left: 8 })
+    Stack() {
+      if (this.widgetBgMode === 'image' && this.widgetBgImage.length > 0) {
+        Image(this.widgetBgImage)
+          .width('100%')
+          .height('100%')
+          .objectFit(ImageFit.Cover)
       }
-      .width('100%')
-      .justifyContent(FlexAlign.Start)
-
-      Column({ space: 4 }) {
-        if (this.emptyText.length > 0 && this.nameAt(0).length === 0) {
-          Text(this.emptyText)
+      Column() {
+        Row() {
+          Text(this.weekdayText)
             .fontSize(13)
-            .fontColor('#FFFFFF')
-            .margin({ top: 6 })
-        } else {
-          this.courseItem(0)
-          this.courseItem(1)
-          this.courseItem(2)
-          this.courseItem(3)
-          this.courseItem(4)
-          this.courseItem(5)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(this.accentColor)
+          Text(this.weekText)
+            .fontSize(11)
+            .fontColor('#555555')
+            .margin({ left: 8 })
         }
+        .width('100%')
+        .justifyContent(FlexAlign.Start)
+
+        Column({ space: 4 }) {
+          if (this.emptyText.length > 0 && this.nameAt(0).length === 0) {
+            Text(this.emptyText)
+              .fontSize(13)
+              .fontColor('#777777')
+              .margin({ top: 6 })
+          } else {
+            this.courseItem(0)
+            this.courseItem(1)
+            this.courseItem(2)
+            this.courseItem(3)
+            this.courseItem(4)
+            this.courseItem(5)
+          }
+        }
+        .width('100%')
+        .layoutWeight(1)
+        .justifyContent(FlexAlign.Center)
       }
       .width('100%')
-      .layoutWeight(1)
-      .justifyContent(FlexAlign.Center)
+      .height('100%')
+      .padding(10)
+      .backgroundColor(this.widgetBgMode === 'image' ? 'rgba(255,255,255,0.8)' : this.cardBg)
     }
     .width('100%')
     .height('100%')
-    .padding(10)
-    .backgroundColor('#E9F1FE')
+    .clip(true)
     .borderRadius(12)
     .onClick(() => {
       postCardAction(this, {

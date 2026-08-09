@@ -3,6 +3,7 @@
     "pages/Index",
     "pages/AddCoursePage",
     "pages/ImportPage",
-    "pages/SettingsPage"
+    "pages/SettingsPage",
+    "pages/CourseManagePage"
   ]
 }
