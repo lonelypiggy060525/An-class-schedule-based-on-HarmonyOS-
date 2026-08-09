@@ -1,0 +1,32 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "module description"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "description"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "课表"
+    },
+    {
+      "name": "EntryFormAbility_desc",
+      "value": "课表卡片"
+    },
+    {
+      "name": "EntryFormAbility_label",
+      "value": "课表"
+    },
+    {
+      "name": "widget_name",
+      "value": "今日课程"
+    },
+    {
+      "name": "widget_desc",
+      "value": "显示今日课程安排"
+    }
+  ]
+}
