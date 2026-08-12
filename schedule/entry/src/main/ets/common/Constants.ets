@@ -165,19 +165,24 @@ export class Constants {
     return Constants.rgbToHex(Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255));
   }
 
+  static readonly SHADE_ORDER: number[] = [0, 4, 2, 6, 1, 5, 3, 7];
+
   static shadesOf(base: string, count: number): string[] {
     const rgb = Constants.hexToRgb(base);
     const hsl = Constants.rgbToHsl(rgb[0], rgb[1], rgb[2]);
-    const h = hsl[0];
-    const s = Math.max(hsl[1], 55);
+    const h0 = hsl[0];
+    const s0 = Math.max(hsl[1], 55);
     const list: string[] = [];
-    const startL = 30;
-    const endL = 62;
     const n = Math.max(1, count);
     const denom = n > 1 ? n - 1 : 1;
+    const startL = 24;
+    const endL = 58;
+    const hueSpan = 22;
     for (let i = 0; i < n; i++) {
-      const l = startL + (endL - startL) * i / denom;
-      list.push(Constants.hslToHex(h, s, Math.round(l)));
+      const t = i / denom;
+      const l = Math.round(startL + (endL - startL) * t);
+      const h = Math.round(h0 + (t - 0.5) * 2 * hueSpan);
+      list.push(Constants.hslToHex(((h % 360) + 360) % 360, s0, l));
     }
     return list;
   }

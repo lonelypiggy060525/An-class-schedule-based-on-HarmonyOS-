@@ -61,6 +61,7 @@ struct SettingsPage {
     ScheduleRepository.setSemesterStart(context, WeekCalculator.getMondayOfThisWeek());
     this.semesterStart = ScheduleRepository.getSemesterStart(context);
     this.statusText = '已恢复默认（本学期开始默认本周一）';
+    FormUpdateService.pushUpdates(context);
   }
 
   applyAccent(color: string): void {
@@ -112,7 +113,7 @@ struct SettingsPage {
       list.push(c);
     }
     list.push(pick);
-    this.savePalette(list);
+    this.savePaletteWithRemap(list);
   }
 
   removeSwatch(index: number): void {
@@ -126,11 +127,11 @@ struct SettingsPage {
         list.push(this.courseColors[i]);
       }
     }
-    this.savePalette(list);
+    this.savePaletteWithRemap(list);
   }
 
   resetPalette(): void {
-    this.savePalette(Constants.COURSE_COLORS.slice());
+    this.savePaletteWithRemap(Constants.COURSE_COLORS.slice());
   }
 
   openColorSheet(index: number): void {
@@ -144,9 +145,16 @@ struct SettingsPage {
       for (let i = 0; i < this.courseColors.length; i++) {
         list.push(i === this.editingIndex ? color : this.courseColors[i]);
       }
-      this.savePalette(list);
+      this.savePaletteWithRemap(list);
     }
     this.sheetVisible = false;
+  }
+
+  savePaletteWithRemap(list: string[]): void {
+    const context: common.Context = getContext(this) as common.Context;
+    const old: string[] = this.courseColors.slice();
+    ScheduleRepository.remapCourseColors(context, old, list);
+    this.savePalette(list);
   }
 
   applyBgColor(c: string): void {

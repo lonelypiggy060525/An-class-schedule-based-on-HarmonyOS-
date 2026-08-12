@@ -100,7 +100,7 @@ struct ImportPage {
     let added = 0;
     for (const c of selected) {
       if (c.color.length === 0) {
-        c.color = Constants.shadeFor(this.accentColor, `${c.name}-${c.dayOfWeek}-${c.startSection}`);
+        c.color = Constants.shadeFor(this.accentColor, c.name);
       }
       let dup = false;
       for (const ec of existing) {

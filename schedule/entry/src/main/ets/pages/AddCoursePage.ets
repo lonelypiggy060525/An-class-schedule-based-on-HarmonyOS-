@@ -18,6 +18,7 @@ struct AddCoursePage {
   @State endWeek: number = 20;
   @State weekType: number = 0;
   @State color: string = Constants.DEFAULT_COLOR;
+  @State colorTouched: boolean = false;
   @State editingId: number = -1;
   @State errorText: string = '';
   @State pickerMode: number = 0;
@@ -55,19 +56,23 @@ struct AddCoursePage {
           }
         }
       } else {
-        const context: common.Context = getContext(this) as common.Context;
-        const shades: string[] = Constants.shadesOf(this.accentColor, 8);
-        this.color = shades[ScheduleRepository.getCourses(context).length % shades.length];
+        this.color = this.autoColor();
       }
     } else {
-      const context: common.Context = getContext(this) as common.Context;
-      const shades: string[] = Constants.shadesOf(this.accentColor, 8);
-      this.color = shades[ScheduleRepository.getCourses(context).length % shades.length];
+      this.color = this.autoColor();
     }
+  }
+
+  autoColor(): string {
+    const context: common.Context = getContext(this) as common.Context;
+    const shades: string[] = Constants.shadesOf(this.accentColor, Constants.SHADE_ORDER.length);
+    const idx = ScheduleRepository.getCourses(context).length % Constants.SHADE_ORDER.length;
+    return shades[Constants.SHADE_ORDER[idx]];
   }
 
   loadCourse(c: Course): void {
     this.editingId = c.id;
+    this.colorTouched = false;
     this.name = c.name;
     this.teacher = c.teacher;
     this.location = c.location;
@@ -77,7 +82,11 @@ struct AddCoursePage {
     this.startWeek = c.startWeek;
     this.endWeek = c.endWeek;
     this.weekType = c.weekType;
-    this.color = c.color;
+    if (c.color.length > 0 && Constants.isValidHex(c.color)) {
+      this.color = c.color;
+    } else {
+      this.color = Constants.shadeFor(this.accentColor, `${c.name}-${c.dayOfWeek}-${c.startSection}`);
+    }
   }
 
   saveCourse(): void {
@@ -86,6 +95,15 @@ struct AddCoursePage {
       return;
     }
     const context: common.Context = getContext(this) as common.Context;
+    if (this.editingId <= 0 && !this.colorTouched) {
+      const list = ScheduleRepository.getCourses(context);
+      for (const ec of list) {
+        if (ec.name === this.name && ec.color.length > 0) {
+          this.color = ec.color;
+          break;
+        }
+      }
+    }
     const course: Course = new Course();
     course.id = this.editingId;
     course.name = this.name;
@@ -260,7 +278,7 @@ struct AddCoursePage {
           .backgroundColor(c)
           .justifyContent(FlexAlign.Center)
           .margin({ left: 6, top: 4, bottom: 4 })
-          .onClick(() => { this.color = c; })
+          .onClick(() => { this.color = c; this.colorTouched = true; })
         }, (c: string, idx: number) => `shade-${idx}`)
       }
       .width('100%')
@@ -284,7 +302,7 @@ struct AddCoursePage {
           .backgroundColor(c)
           .justifyContent(FlexAlign.Center)
           .margin({ left: 6, top: 4, bottom: 4 })
-          .onClick(() => { this.color = c; })
+          .onClick(() => { this.color = c; this.colorTouched = true; })
         }, (c: string, idx: number) => `color-${idx}`)
       }
       .width('100%')

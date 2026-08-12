@@ -143,6 +143,30 @@ export class ScheduleRepository {
     ScheduleRepository.prefs?.flush();
   }
 
+  static remapCourseColors(context: common.Context, oldColors: string[], newColors: string[]): void {
+    const list = ScheduleRepository.getCourses(context);
+    if (list.length === 0) {
+      return;
+    }
+    let changed = false;
+    for (const c of list) {
+      if (c.color.length === 0) {
+        continue;
+      }
+      const idx = oldColors.indexOf(c.color);
+      if (idx >= 0 && idx < newColors.length) {
+        const nc = newColors[idx];
+        if (Constants.isValidHex(nc) && nc !== c.color) {
+          c.color = nc;
+          changed = true;
+        }
+      }
+    }
+    if (changed) {
+      ScheduleRepository.saveCourses(context, list);
+    }
+  }
+
   static getBgMode(context: common.Context): string {
     ScheduleRepository.init(context);
     return ScheduleRepository.prefs?.getSync(Constants.KEY_BG_MODE, Constants.BG_MODE_NONE) as string;

@@ -4,6 +4,7 @@ import { Course } from '../model/Course';
 import { Constants } from '../common/Constants';
 import { ScheduleRepository } from '../repository/ScheduleRepository';
 import { WeekCalculator } from '../service/WeekCalculator';
+import { FormUpdateService } from '../service/FormUpdateService';
 
 interface GridCell {
   dayIdx: number;
@@ -39,6 +40,7 @@ struct Index {
     this.accentColor = ScheduleRepository.getAccentColor(context);
     this.loadTheme();
     this.loadCourses();
+    FormUpdateService.pushUpdates(context);
   }
 
   loadTheme(): void {
@@ -279,12 +281,12 @@ struct Index {
               .fontSize(10)
               .fontColor('#999999')
           }
-          .width('18%')
+          .layoutWeight(1)
           .height(40)
           .justifyContent(FlexAlign.Center)
           .backgroundColor(this.isToday(idx + 1) ? Constants.lighten(this.accentColor, 0.9) : Color.Transparent)
           .borderRadius(8)
-        }, (name: string, idx: number) => `${name}-${idx}`)
+        }, (name: string, idx: number) => `${name}-${idx}-${this.accentColor}`)
       }
       .width('100%')
 
@@ -321,7 +323,7 @@ struct Index {
           .columnStart(cell.dayIdx)
           .rowStart(cell.startSection - 1)
           .rowEnd(cell.startSection - 2 + cell.span)
-        }, (cell: GridCell) => `d${cell.dayIdx}-s${cell.startSection}-${cell.course !== undefined ? `c${cell.course.id}` : 'empty'}`)
+        }, (cell: GridCell) => `d${cell.dayIdx}-s${cell.startSection}-${cell.course !== undefined ? `c${cell.course.id}-${cell.course.color.length > 0 ? cell.course.color : 'none'}` : `e-${this.accentColor}`}`)
       }
       .columnsTemplate('48px 1fr 1fr 1fr 1fr 1fr')
       .rowsTemplate('1fr 1fr 1fr 1fr 1fr 1fr 1fr 1fr 1fr 1fr')
