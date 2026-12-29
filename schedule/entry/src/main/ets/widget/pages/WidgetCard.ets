@@ -149,6 +149,7 @@ struct WidgetCard {
         }
         .width('100%')
         .justifyContent(FlexAlign.Start)
+        .padding({ left: 4, right: 4, top: 2 })
 
         if (this.emptyText.length > 0 && this.nameAt(0).length === 0) {
           Column() {
