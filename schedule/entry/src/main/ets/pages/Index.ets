@@ -26,6 +26,7 @@ struct Index {
   @State bgImage: string = '';
   @State gridShiftX: number = 0;
   @State stripShiftX: number = 0;
+  @State actionsOpen: boolean = false;
 
   private followCurrentWeek: boolean = true;
   private gridAnimating: boolean = false;
@@ -48,6 +49,7 @@ struct Index {
 
   onPageShow(): void {
     const context: common.Context = getContext(this) as common.Context;
+    this.actionsOpen = false;
     this.accentColor = ScheduleRepository.getAccentColor(context);
     this.semesterStart = ScheduleRepository.getSemesterStart(context);
     this.todayWeekday = WeekCalculator.getTodayWeekday();
@@ -248,6 +250,7 @@ struct Index {
           .backgroundColor(this.bgColor)
       }
       Column() {
+        Stack({ alignContent: Alignment.End }) {
         Row() {
         Column() {
           Text('第')
@@ -291,7 +294,23 @@ struct Index {
 
         Blank()
 
-        Row() {
+        Button({ type: ButtonType.Circle }) {
+          Text('+')
+            .fontSize(20)
+            .fontColor(Color.White)
+        }
+        .width(32)
+        .height(32)
+        .padding(0)
+        .backgroundColor(this.accentColor)
+        .rotate({ angle: this.actionsOpen ? 45 : 0 })
+        .onClick(() => { this.toggleActions(); })
+      }
+      .width('100%')
+      .height(56)
+      .padding({ left: 8, right: 8 })
+
+        Row({ space: 4 }) {
           Button('导入')
             .fontSize(12)
             .fontColor(Color.White)
@@ -299,7 +318,7 @@ struct Index {
             .height(30)
             .width(40)
             .padding(0)
-            .onClick(() => { router.pushUrl({ url: 'pages/ImportPage' }); })
+            .onClick(() => { this.closeActions(); router.pushUrl({ url: 'pages/ImportPage' }); })
           Button('设置')
             .fontSize(12)
             .fontColor(Color.White)
@@ -307,8 +326,7 @@ struct Index {
             .height(30)
             .width(40)
             .padding(0)
-            .margin({ left: 4 })
-            .onClick(() => { router.pushUrl({ url: 'pages/SettingsPage' }); })
+            .onClick(() => { this.closeActions(); router.pushUrl({ url: 'pages/SettingsPage' }); })
           Button('管理')
             .fontSize(12)
             .fontColor(Color.White)
@@ -316,8 +334,7 @@ struct Index {
             .height(30)
             .width(40)
             .padding(0)
-            .margin({ left: 4 })
-            .onClick(() => { router.pushUrl({ url: 'pages/CourseManagePage' }); })
+            .onClick(() => { this.closeActions(); router.pushUrl({ url: 'pages/CourseManagePage' }); })
           Button({ type: ButtonType.Circle }) {
             Text('+')
               .fontSize(20)
@@ -326,14 +343,23 @@ struct Index {
           .width(32)
           .height(32)
           .padding(0)
-          .margin({ left: 4 })
           .backgroundColor(this.accentColor)
-          .onClick(() => { this.openAddCourse(this.todayWeekday > Constants.WEEKDAY_COUNT ? 1 : this.todayWeekday, Constants.DAY_START_MIN); })
+          .onClick(() => {
+            this.closeActions();
+            this.openAddCourse(this.todayWeekday > Constants.WEEKDAY_COUNT ? 1 : this.todayWeekday, Constants.DAY_START_MIN);
+          })
         }
+        .offset({ x: -46 })
+        .enabled(this.actionsOpen)
+        .opacity(this.actionsOpen ? 1 : 0)
+        .translate({ x: this.actionsOpen ? 0 : 40 })
+        .scale({ x: this.actionsOpen ? 1 : 0.8, y: this.actionsOpen ? 1 : 0.8 })
+        .hitTestBehavior(this.actionsOpen ? HitTestMode.Default : HitTestMode.None)
       }
       .width('100%')
       .height(56)
-      .padding({ left: 8, right: 8 })
+      .alignContent(Alignment.End)
+      .clip(false)
 
       Column() {
         this.buildGrid()
@@ -471,6 +497,20 @@ struct Index {
       arr.push(i);
     }
     return arr;
+  }
+
+  toggleActions(): void {
+    animateTo({ duration: 260, curve: Curve.Friction }, () => {
+      this.actionsOpen = !this.actionsOpen;
+    });
+  }
+
+  closeActions(): void {
+    if (this.actionsOpen) {
+      animateTo({ duration: 180, curve: Curve.EaseOut }, () => {
+        this.actionsOpen = false;
+      });
+    }
   }
 
   jumpToWeek(week: number): void {
