@@ -215,6 +215,18 @@ export class ScheduleRepository {
     return Constants.isValidHex(str) ? str : '#FFFFFF';
   }
 
+  static getBgBottom(context: common.Context): string {
+    ScheduleRepository.init(context);
+    const str = ScheduleRepository.prefs?.getSync(Constants.KEY_BG_BOTTOM, '') as string;
+    return Constants.isValidHex(str) ? str : '';
+  }
+
+  static setBgBottom(context: common.Context, color: string): void {
+    ScheduleRepository.init(context);
+    ScheduleRepository.prefs?.putSync(Constants.KEY_BG_BOTTOM, color);
+    ScheduleRepository.prefs?.flush();
+  }
+
   static setBgColor(context: common.Context, color: string): void {
     ScheduleRepository.init(context);
     ScheduleRepository.prefs?.putSync(Constants.KEY_BG_COLOR, color);

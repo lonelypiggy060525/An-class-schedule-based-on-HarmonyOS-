@@ -5,7 +5,7 @@ import { fileIo } from '@kit.CoreFileKit';
 import { ScheduleRepository } from '../repository/ScheduleRepository';
 import { WeekCalculator } from '../service/WeekCalculator';
 import { FormUpdateService } from '../service/FormUpdateService';
-import { Constants } from '../common/Constants';
+import { Constants, ThemeOption } from '../common/Constants';
 
 @Entry
 @Component
@@ -27,6 +27,7 @@ struct SettingsPage {
   @State bgMode: string = Constants.BG_MODE_NONE;
   @State bgColor: string = '#FFFFFF';
   @State bgImage: string = '';
+  @State bgBottom: string = '';
   @State comfortMode: boolean = false;
   @State axisEndMin: number = Constants.DAY_END_MIN;
 
@@ -42,6 +43,7 @@ struct SettingsPage {
     this.bgMode = ScheduleRepository.getBgMode(context);
     this.bgColor = ScheduleRepository.getBgColor(context);
     this.bgImage = ScheduleRepository.getBgImage(context);
+    this.bgBottom = ScheduleRepository.getBgBottom(context);
     this.comfortMode = ScheduleRepository.getAxisComfort(context);
     this.axisEndMin = ScheduleRepository.getAxisEndMin(context);
   }
@@ -75,10 +77,52 @@ struct SettingsPage {
       return;
     }
     const context: common.Context = getContext(this) as common.Context;
+    const oldAccent: string = this.accentColor;
+    if (oldAccent !== color) {
+      this.recolorCourses(context, oldAccent, this.courseColors.slice(), color, this.courseColors);
+    }
     this.accentColor = color;
     ScheduleRepository.setAccentColor(context, color);
     FormUpdateService.pushUpdates(context);
     this.statusText = '主色调已更新';
+  }
+
+  // 换主色/换主题时，把由旧主色自动派生的课程颜色按同档位映射到新主色；色板颜色按同索引映射；自定义颜色保留
+  recolorCourses(context: common.Context, oldAccent: string, oldPalette: string[],
+    newAccent: string, newPalette: string[]): void {
+    const oldShades: string[] = Constants.shadesOf(oldAccent, 8);
+    const newShades: string[] = Constants.shadesOf(newAccent, 8);
+    const courses = ScheduleRepository.getCourses(context);
+    let changed = false;
+    for (const c of courses) {
+      if (c.color.length === 0) {
+        continue;
+      }
+      let idx: number = oldShades.indexOf(c.color);
+      if (idx < 0) {
+        idx = Constants.shadesOfPrev(oldAccent, 8).indexOf(c.color);
+      }
+      if (idx < 0) {
+        idx = Constants.shadesOfLegacy(oldAccent, 8).indexOf(c.color);
+      }
+      if (idx >= 0 && idx < newShades.length) {
+        if (c.color !== newShades[idx]) {
+          c.color = newShades[idx];
+          changed = true;
+        }
+        continue;
+      }
+      idx = oldPalette.indexOf(c.color);
+      if (idx >= 0 && idx < newPalette.length) {
+        if (c.color !== newPalette[idx]) {
+          c.color = newPalette[idx];
+          changed = true;
+        }
+      }
+    }
+    if (changed) {
+      ScheduleRepository.saveCourses(context, courses);
+    }
   }
 
   applyCustomAccent(): void {
@@ -190,10 +234,50 @@ struct SettingsPage {
     const context: common.Context = getContext(this) as common.Context;
     this.bgMode = Constants.BG_MODE_COLOR;
     this.bgColor = c;
+    this.bgBottom = c;
     ScheduleRepository.setBgMode(context, Constants.BG_MODE_COLOR);
     ScheduleRepository.setBgColor(context, c);
+    ScheduleRepository.setBgBottom(context, c);
     FormUpdateService.pushUpdates(context);
     this.statusText = '背景色已更新';
+  }
+
+  isThemeActive(t: ThemeOption): boolean {
+    return this.accentColor === t.accent && this.bgMode === Constants.BG_MODE_COLOR &&
+      this.bgColor === t.bgTop && this.bgBottom === t.bgBottom &&
+      this.courseColors.length === t.colors.length &&
+      this.courseColors.join(',') === t.colors.join(',');
+  }
+
+  themeRowsTemplate(): string {
+    const rows: number = Math.ceil(Constants.THEMES.length / 4);
+    const parts: string[] = [];
+    for (let i = 0; i < rows; i++) {
+      parts.push('1fr');
+    }
+    return parts.join(' ');
+  }
+
+  themeGridHeight(): number {
+    const rows: number = Math.ceil(Constants.THEMES.length / 4);
+    return rows * 66 + (rows - 1) * 8;
+  }
+
+  applyTheme(t: ThemeOption): void {
+    const context: common.Context = getContext(this) as common.Context;
+    this.recolorCourses(context, this.accentColor, this.courseColors.slice(), t.accent, t.colors);
+    this.accentColor = t.accent;
+    ScheduleRepository.setAccentColor(context, t.accent);
+    this.bgMode = Constants.BG_MODE_COLOR;
+    this.bgColor = t.bgTop;
+    this.bgBottom = t.bgBottom;
+    ScheduleRepository.setBgMode(context, Constants.BG_MODE_COLOR);
+    ScheduleRepository.setBgColor(context, t.bgTop);
+    ScheduleRepository.setBgBottom(context, t.bgBottom);
+    this.courseColors = t.colors.slice();
+    ScheduleRepository.setCourseColors(context, this.courseColors);
+    FormUpdateService.pushUpdates(context);
+    this.statusText = `已应用主题：${t.name}`;
   }
 
   async importBgImage(): Promise<void> {
@@ -307,6 +391,63 @@ struct SettingsPage {
 
         Scroll() {
           Column() {
+            Row() {
+              Text('主题（一键换肤）')
+                .fontSize(13)
+                .fontColor('#333333')
+                .fontWeight(FontWeight.Bold)
+              Blank()
+              if (this.statusText.startsWith('已应用主题')) {
+                Text(this.statusText)
+                  .fontSize(11)
+                  .fontColor(this.accentColor)
+              }
+            }
+            .width('100%')
+
+            Grid() {
+              ForEach(Constants.THEMES, (t: ThemeOption) => {
+                GridItem() {
+                  Column() {
+                    Row() {
+                      Row()
+                        .width(16)
+                        .height(16)
+                        .borderRadius(8)
+                        .backgroundColor(t.accent)
+                      Row()
+                        .width(16)
+                        .height(16)
+                        .borderRadius(8)
+                        .margin({ left: 4 })
+                        .backgroundColor(t.bgTop)
+                        .border({ width: 1, color: '#DDDDDD' })
+                    }
+                    Text(t.name)
+                      .fontSize(11)
+                      .fontWeight(this.isThemeActive(t) ? FontWeight.Bold : FontWeight.Normal)
+                      .fontColor(this.isThemeActive(t) ? t.accent : '#555555')
+                      .margin({ top: 4 })
+                  }
+                  .width('100%')
+                  .padding({ top: 8, bottom: 8 })
+                  .borderRadius(10)
+                  .backgroundColor('#F6F8FB')
+                  .border({ width: this.isThemeActive(t) ? 1.5 : 0, color: t.accent })
+                  .onClick(() => this.applyTheme(t))
+                }
+              }, (t: ThemeOption) => `theme-${t.id}-${this.isThemeActive(t) ? 1 : 0}-${this.accentColor}`)
+            }
+            .columnsTemplate('1fr 1fr 1fr 1fr')
+            .rowsTemplate(this.themeRowsTemplate())
+            .columnsGap(8)
+            .rowsGap(8)
+            .width('100%')
+            .height(this.themeGridHeight())
+            .margin({ top: 8 })
+
+            Divider().color('#EEEEEE').margin({ top: 14, bottom: 12 })
+
             Row() {
               Text('学期开始（第1周的周一）')
                 .fontSize(14)

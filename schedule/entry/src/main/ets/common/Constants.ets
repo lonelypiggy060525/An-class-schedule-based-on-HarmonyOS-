@@ -1,3 +1,12 @@
+export interface ThemeOption {
+  id: string;
+  name: string;
+  accent: string;
+  bgTop: string;
+  bgBottom: string;
+  colors: string[];
+}
+
 export class Constants {
   static readonly PREF_NAME: string = 'schedule_storage';
   static readonly KEY_COURSES: string = 'schedule_courses_v1';
@@ -10,6 +19,7 @@ export class Constants {
   static readonly KEY_COURSE_COLORS: string = 'course_colors_v1';
   static readonly KEY_BG_MODE: string = 'app_bg_mode';
   static readonly KEY_BG_COLOR: string = 'app_bg_color';
+  static readonly KEY_BG_BOTTOM: string = 'app_bg_bottom';
   static readonly KEY_BG_IMAGE: string = 'app_bg_image';
 
   static readonly WEEKDAY_COUNT: number = 5;
@@ -55,6 +65,50 @@ export class Constants {
   ];
 
   static readonly DEFAULT_COLOR: string = '#4F8DF5';
+
+  // 一键主题：主色调 + 背景渐变（顶→底）+ 课程色板，配色参考「岛仔 Daozai」皮肤（奶油/毛玻璃浅等）
+  static readonly THEMES: ThemeOption[] = [
+    {
+      id: 'cream', name: '奶油', accent: '#F08A24',
+      bgTop: '#FFF8EE', bgBottom: '#FFEBD4',
+      colors: ['#F08A24', '#C9892F', '#D96B4F', '#C97B4A', '#A8845C', '#8C9E62', '#D97F96', '#5E9E97']
+    },
+    {
+      id: 'mist', name: '晨雾', accent: '#0A70E6',
+      bgTop: '#F7FAFF', bgBottom: '#E7F1FC',
+      colors: ['#0A70E6', '#3D8FE8', '#22A6C4', '#5B8DEF', '#7C6CE0', '#3AA677', '#E08A3C', '#E0687A']
+    },
+    {
+      id: 'dusk', name: '薄暮', accent: '#7955B8',
+      bgTop: '#FAF7FE', bgBottom: '#EDE6F9',
+      colors: ['#7955B8', '#9377D6', '#6E5BC0', '#B87FCB', '#8A6FE8', '#5E7BD6', '#C97FB3', '#7E66A8']
+    },
+    {
+      id: 'celadon', name: '青瓷', accent: '#2E9E83',
+      bgTop: '#F4FBF7', bgBottom: '#E2F4EB',
+      colors: ['#2E9E83', '#3AA677', '#5BC0A6', '#2BA8C9', '#4E9E8F', '#7CAE5A', '#C9892F', '#6D9EC9']
+    },
+    {
+      id: 'ocean', name: '海盐', accent: '#1F8FE0',
+      bgTop: '#F3FAFF', bgBottom: '#DFF1FD',
+      colors: ['#1F8FE0', '#3EACF8', '#2BA8C9', '#0A70E6', '#5B8DEF', '#66C7D6', '#7A5CE0', '#3AA677']
+    },
+    {
+      id: 'sunset', name: '晚霞', accent: '#E8633F',
+      bgTop: '#FFF6F1', bgBottom: '#FFE3D4',
+      colors: ['#E8633F', '#F08A3C', '#E85A6A', '#D9715A', '#C97FB3', '#C9892F', '#8A6FE8', '#5E9E97']
+    },
+    {
+      id: 'ink', name: '水墨', accent: '#2B2F36',
+      bgTop: '#FFFFFF', bgBottom: '#EEF0F3',
+      colors: ['#2B2F36', '#4A5058', '#6B7280', '#3E5C76', '#8C5A4A', '#5F7A6B', '#7A6E8C', '#B08968']
+    },
+    {
+      id: 'sakura', name: '樱粉', accent: '#D9678F',
+      bgTop: '#FFF7FA', bgBottom: '#FCE4EC',
+      colors: ['#D9678F', '#E08AA8', '#C97FB3', '#B98AC9', '#E0687A', '#8A6FE8', '#F08A3C', '#5E9E97']
+    }
+  ];
 
   static hhmmToMin(hhmm: string): number {
     const parts: string[] = hhmm.split(':');
@@ -200,6 +254,20 @@ export class Constants {
   static readonly SHADE_ORDER: number[] = [0, 4, 2, 6, 1, 5, 3, 7];
 
   static shadesOf(base: string, count: number): string[] {
+    return Constants.shadesRange(base, count, 24, 46, 10);
+  }
+
+  // 上一版（0.3.1 试用）自动配色范围，仅用于迁移
+  static shadesOfPrev(base: string, count: number): string[] {
+    return Constants.shadesRange(base, count, 24, 52, 16);
+  }
+
+  // 旧版（0.3.1 之前）自动配色的明度/色相范围，仅用于升级后把旧课程颜色迁移到新色阶
+  static shadesOfLegacy(base: string, count: number): string[] {
+    return Constants.shadesRange(base, count, 24, 58, 22);
+  }
+
+  private static shadesRange(base: string, count: number, startL: number, endL: number, hueSpan: number): string[] {
     const rgb = Constants.hexToRgb(base);
     const hsl = Constants.rgbToHsl(rgb[0], rgb[1], rgb[2]);
     const h0 = hsl[0];
@@ -207,9 +275,6 @@ export class Constants {
     const list: string[] = [];
     const n = Math.max(1, count);
     const denom = n > 1 ? n - 1 : 1;
-    const startL = 24;
-    const endL = 58;
-    const hueSpan = 22;
     for (let i = 0; i < n; i++) {
       const t = i / denom;
       const l = Math.round(startL + (endL - startL) * t);

@@ -23,6 +23,7 @@ struct Index {
   @State accentColor: string = Constants.DEFAULT_COLOR;
   @State bgMode: string = Constants.BG_MODE_NONE;
   @State bgColor: string = '#FFFFFF';
+  @State bgBottom: string = '';
   @State bgImage: string = '';
   @State gridShiftX: number = 0;
   @State stripShiftX: number = 0;
@@ -115,7 +116,12 @@ struct Index {
     const context: common.Context = getContext(this) as common.Context;
     this.bgMode = ScheduleRepository.getBgMode(context);
     this.bgColor = ScheduleRepository.getBgColor(context);
+    this.bgBottom = ScheduleRepository.getBgBottom(context);
     this.bgImage = ScheduleRepository.getBgImage(context);
+  }
+
+  bgBottomHex(): string {
+    return this.bgBottom.length > 0 ? this.bgBottom : this.bgColor;
   }
 
   loadCourses(): void {
@@ -251,6 +257,7 @@ struct Index {
         .fontSize(13)
         .fontWeight(FontWeight.Bold)
         .fontColor(Color.White)
+        .textShadow({ radius: 2, color: 'rgba(0,0,0,0.35)', offsetY: 1 })
         .maxLines(3)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .textAlign(TextAlign.Center)
@@ -258,7 +265,8 @@ struct Index {
       if (course.location.length > 0) {
         Text(course.location)
           .fontSize(10)
-          .fontColor('rgba(255,255,255,0.3)')
+          .fontColor('rgba(255,255,255,0.85)')
+          .textShadow({ radius: 2, color: 'rgba(0,0,0,0.3)', offsetY: 1 })
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .width('100%')
@@ -303,7 +311,10 @@ struct Index {
         Column()
           .width('100%')
           .height('100%')
-          .backgroundColor(this.bgColor)
+          .linearGradient({
+            angle: 180,
+            colors: [[this.bgColor, 0.0], [this.bgBottomHex(), 1.0]]
+          })
           .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
       }
       Column() {
