@@ -135,11 +135,45 @@ export class FormUpdateService {
     if (widgetBgMode === Constants.BG_MODE_IMAGE && FormUpdateService.bgImageFd >= 0) {
       formImages[FormUpdateService.bgImageName] = FormUpdateService.bgImageFd;
     }
+    // 2×2 小卡片的「时间上最临近的一节课」：某节课开始后的 15 分钟内显示这节课，否则显示下一节课
+    const nowDate: Date = new Date();
+    const nowMin: number = nowDate.getHours() * 60 + nowDate.getMinutes();
+    let focus: Course | null = null;
+    for (const c of todayCourses) {
+      if (nowMin >= c.startMin && nowMin < c.startMin + Constants.UNIT_MIN) {
+        focus = c;
+        break;
+      }
+    }
+    if (focus === null) {
+      for (const c of todayCourses) {
+        if (c.startMin > nowMin) {
+          focus = c;
+          break;
+        }
+      }
+    }
+    let focusName: string = '';
+    let focusInfo: string = '';
+    let focusTime: string = '';
+    let focusHint: string = '';
+    if (focus !== null) {
+      focusName = focus.name;
+      focusInfo = focus.location;
+      focusTime = Constants.timeRangeText(focus.startMin, focus.endMin);
+    } else {
+      focusHint = todayCourses.length === 0 ? '今日无课' : '今日无更多课程';
+    }
+
     const data: Record<string, Object> = {
       'weekText': `第${week}周`,
       'weekdayText': Constants.WEEKDAY_COUNT_FULL[weekday - 1],
       'emptyText': todayCourses.length === 0 ? '今日无课' : '',
       'todayCount': `${todayCourses.length}`,
+      'focusName': focusName,
+      'focusInfo': focusInfo,
+      'focusTime': focusTime,
+      'focusHint': focusHint,
       'moreText': todayCourses.length > FormUpdateService.MAX_CARD_COURSES ?
         `另 ${todayCourses.length - FormUpdateService.MAX_CARD_COURSES} 门课未显示` : '',
       'accentColor': accent,
