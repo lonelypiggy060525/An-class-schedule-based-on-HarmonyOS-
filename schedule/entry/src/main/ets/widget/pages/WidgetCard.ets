@@ -8,6 +8,8 @@ struct WidgetCard {
   @LocalStorageProp('emptyText') emptyText: string = '';
   @LocalStorageProp('accentColor') accentColor: string = '#4F8DF5';
   @LocalStorageProp('cardBg') cardBg: string = '#E9F1FE';
+  @LocalStorageProp('cardBgBottom') cardBgBottom: string = '';
+  @LocalStorageProp('rowBg') rowBg: string = '#FFFFFF';
   @LocalStorageProp('widgetBgMode') widgetBgMode: string = 'none';
   @LocalStorageProp('widgetBgImage') widgetBgImage: string = '';
   @LocalStorageProp('moreText') moreText: string = '';
@@ -123,7 +125,7 @@ struct WidgetCard {
       }
       .width('100%')
       .padding({ left: 6, right: 6, top: 2, bottom: 2 })
-      .backgroundColor('#FFFFFF')
+      .backgroundColor(this.rowBg)
       .borderRadius(6)
     }
   }
@@ -184,7 +186,10 @@ struct WidgetCard {
       .width('100%')
       .height('100%')
       .padding(6)
-      .backgroundColor(this.widgetBgMode === 'image' ? 'rgba(255,255,255,0.8)' : this.cardBg)
+      .linearGradient({
+        angle: 180,
+        colors: [[this.topBgColor(), 0.0], [this.bottomBgColor(), 1.0]]
+      })
     }
     .width('100%')
     .height('100%')
@@ -197,5 +202,16 @@ struct WidgetCard {
         params: {}
       });
     })
+  }
+
+  topBgColor(): string {
+    return this.widgetBgMode === 'image' ? 'rgba(255,255,255,0.8)' : this.cardBg;
+  }
+
+  bottomBgColor(): string {
+    if (this.widgetBgMode === 'image') {
+      return 'rgba(255,255,255,0.8)';
+    }
+    return this.cardBgBottom.length > 0 ? this.cardBgBottom : this.cardBg;
   }
 }

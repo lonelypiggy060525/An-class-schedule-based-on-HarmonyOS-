@@ -121,12 +121,15 @@ export class FormUpdateService {
       }
     }
     let cardBg = Constants.lighten(accent, 0.9);
+    let cardBgBottom = Constants.lighten(accent, 0.82);
     let widgetBgMode = Constants.BG_MODE_NONE;
     if (imgReady && FormUpdateService.bgImageName.length > 0) {
       widgetBgMode = Constants.BG_MODE_IMAGE;
     } else if (bgMode === Constants.BG_MODE_COLOR && Constants.isValidHex(bgColor)) {
       widgetBgMode = Constants.BG_MODE_COLOR;
       cardBg = bgColor;
+      const bgBottom = ScheduleRepository.getBgBottom(context);
+      cardBgBottom = Constants.isValidHex(bgBottom) ? bgBottom : bgColor;
     } else {
       cardBg = Constants.lighten(accent, 0.9);
     }
@@ -179,7 +182,9 @@ export class FormUpdateService {
       'accentColor': accent,
       'widgetBgMode': widgetBgMode,
       'widgetBgImage': widgetBgImageSrc,
-      'cardBg': cardBg
+      'cardBg': cardBg,
+      'cardBgBottom': cardBgBottom,
+      'rowBg': Constants.lighten(accent, 0.86)
     };
     if (Object.keys(formImages).length > 0) {
       data['formImages'] = formImages;
