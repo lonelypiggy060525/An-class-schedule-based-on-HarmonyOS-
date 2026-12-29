@@ -4,8 +4,8 @@ export class Course {
   teacher: string = '';
   location: string = '';
   dayOfWeek: number = 1;
-  startSection: number = 1;
-  endSection: number = 1;
+  startMin: number = 480;
+  endMin: number = 525;
   startWeek: number = 1;
   endWeek: number = 20;
   weekType: number = 0;

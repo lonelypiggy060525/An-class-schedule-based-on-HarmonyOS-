@@ -4,6 +4,22 @@ import { Course } from '../model/Course';
 import { Constants } from '../common/Constants';
 import { WeekCalculator } from '../service/WeekCalculator';
 
+interface StoredCourse {
+  id?: number;
+  name?: string;
+  teacher?: string;
+  location?: string;
+  dayOfWeek?: number;
+  startSection?: number;
+  endSection?: number;
+  startMin?: number;
+  endMin?: number;
+  startWeek?: number;
+  endWeek?: number;
+  weekType?: number;
+  color?: string;
+}
+
 export class ScheduleRepository {
   private static prefs: preferences.Preferences | undefined = undefined;
 
@@ -22,22 +38,37 @@ export class ScheduleRepository {
     ScheduleRepository.init(context);
     const str = ScheduleRepository.prefs?.getSync(Constants.KEY_COURSES, '[]') as string;
     try {
-      const arr = JSON.parse(str) as Course[];
-      return arr.map((item: Course) => {
+      const arr = JSON.parse(str) as StoredCourse[];
+      const list: Course[] = [];
+      let migrated = false;
+      for (const item of arr) {
         const c: Course = new Course();
-        c.id = item.id;
-        c.name = item.name;
-        c.teacher = item.teacher;
-        c.location = item.location;
-        c.dayOfWeek = item.dayOfWeek;
-        c.startSection = item.startSection;
-        c.endSection = item.endSection;
-        c.startWeek = item.startWeek;
-        c.endWeek = item.endWeek;
-        c.weekType = item.weekType;
-        c.color = item.color;
-        return c;
-      });
+        c.id = item.id ?? 0;
+        c.name = item.name ?? '';
+        c.teacher = item.teacher ?? '';
+        c.location = item.location ?? '';
+        c.dayOfWeek = item.dayOfWeek ?? 1;
+        if (item.startMin !== undefined && item.endMin !== undefined) {
+          c.startMin = item.startMin;
+          c.endMin = item.endMin;
+        } else {
+          // 旧版按「第 x-y 节」存储：换算成时间并取整到 15 分钟单元
+          const s: number = item.startSection ?? 1;
+          const e: number = item.endSection ?? s;
+          c.startMin = Constants.snapFloorMin(Constants.legacySectionStartMin(s));
+          c.endMin = Constants.snapCeilMin(Constants.legacySectionStartMin(e) + 50);
+          migrated = true;
+        }
+        c.startWeek = item.startWeek ?? 1;
+        c.endWeek = item.endWeek ?? 20;
+        c.weekType = item.weekType ?? 0;
+        c.color = item.color ?? '';
+        list.push(c);
+      }
+      if (migrated) {
+        ScheduleRepository.saveCourses(context, list);
+      }
+      return list;
     } catch (e) {
       return [];
     }

@@ -80,6 +80,21 @@ struct ImportPage {
     this.allChecked = !this.allChecked;
   }
 
+  toggleOne(index: number): void {
+    const next: ImportCandidate[] = [];
+    let allSelected: boolean = this.candidates.length > 0;
+    for (let i = 0; i < this.candidates.length; i++) {
+      const cur = this.candidates[i];
+      const selected: boolean = i === index ? !cur.selected : cur.selected;
+      if (!selected) {
+        allSelected = false;
+      }
+      next.push({ selected: selected, course: cur.course });
+    }
+    this.candidates = next;
+    this.allChecked = allSelected;
+  }
+
   doImport(): void {
     if (this.importing) {
       return;
@@ -105,18 +120,22 @@ struct ImportPage {
       let dup = false;
       for (const ec of existing) {
         if (ec.name === c.name && ec.dayOfWeek === c.dayOfWeek &&
-          ec.startSection === c.startSection && ec.startWeek === c.startWeek) {
+          ec.startMin === c.startMin && ec.endMin === c.endMin &&
+          ec.startWeek === c.startWeek && ec.endWeek === c.endWeek &&
+          ec.weekType === c.weekType) {
           dup = true;
           break;
         }
       }
       if (!dup) {
         ScheduleRepository.addCourse(context, c);
+        existing.push(c);
         added++;
       }
     }
     this.candidates = [];
     this.importing = false;
+    this.allChecked = true;
     this.statusText = `导入完成：新增 ${added} 条${added !== selected.length ? `，跳过 ${selected.length - added} 条重复` : ''}`;
     FormUpdateService.pushUpdates(context);
   }
@@ -179,28 +198,13 @@ struct ImportPage {
                 Row() {
                   Checkbox()
                     .select(item.selected)
-                    .onChange(() => {
-                      const arr = this.candidates;
-                      const newItem: ImportCandidate = {
-                        selected: !arr[index].selected,
-                        course: arr[index].course
-                      };
-                      const next: ImportCandidate[] = [];
-                      for (let i = 0; i < arr.length; i++) {
-                        if (i === index) {
-                          next.push(newItem);
-                        } else {
-                          next.push(arr[i]);
-                        }
-                      }
-                      this.candidates = next;
-                    })
+                    .onChange(() => this.toggleOne(index))
                   Column() {
                     Text(item.course.name)
                       .fontSize(14)
                       .fontWeight(FontWeight.Bold)
                       .fontColor('#333333')
-                    Text(`周${['','一','二','三','四','五','六','日'][item.course.dayOfWeek]} 第${item.course.startSection}-${item.course.endSection}节`)
+                    Text(`周${['','一','二','三','四','五','六','日'][item.course.dayOfWeek]} ${Constants.timeRangeText(item.course.startMin, item.course.endMin)}`)
                       .fontSize(11)
                       .fontColor('#666666')
                     Text(`第${item.course.startWeek}-${item.course.endWeek}周` + (item.course.weekType === 1 ? ' 单周' : item.course.weekType === 2 ? ' 双周' : ''))
@@ -223,7 +227,7 @@ struct ImportPage {
                 .backgroundColor('#F6F8FB')
                 .borderRadius(8)
               }
-            }, (item: ImportCandidate, index: number) => `${item.course.name}-${index}`)
+            }, (item: ImportCandidate, index: number) => `${item.course.name}-${index}-${item.selected ? 1 : 0}`)
           }
           .width('100%')
           .layoutWeight(1)

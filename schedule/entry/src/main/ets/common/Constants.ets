@@ -11,23 +11,18 @@ export class Constants {
   static readonly KEY_BG_IMAGE: string = 'app_bg_image';
 
   static readonly WEEKDAY_COUNT: number = 5;
-  static readonly TOTAL_SECTIONS: number = 10;
 
   static readonly WEEKDAY_NAMES: string[] = ['周一', '周二', '周三', '周四', '周五'];
   static readonly WEEKDAY_COUNT_FULL: string[] = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
 
-  static readonly SECTION_TIMES: string[] = [
-    '08:00', '08:50', '10:00', '10:50', '14:00',
-    '14:50', '16:00', '16:50', '19:00', '19:50'
-  ];
+  // 时间轴：08:00 - 22:00，最小 15 分钟一个单元（共 56 格）
+  static readonly DAY_START_MIN: number = 8 * 60;
+  static readonly DAY_END_MIN: number = 22 * 60;
+  static readonly UNIT_MIN: number = 15;
+  static readonly UNIT_COUNT: number = (Constants.DAY_END_MIN - Constants.DAY_START_MIN) / Constants.UNIT_MIN;
 
-  static readonly SECTION_START_MINUTES: number[] = [
-    Constants.hhmmToMin('08:00'), Constants.hhmmToMin('08:50'),
-    Constants.hhmmToMin('10:00'), Constants.hhmmToMin('10:50'),
-    Constants.hhmmToMin('14:00'), Constants.hhmmToMin('14:50'),
-    Constants.hhmmToMin('16:00'), Constants.hhmmToMin('16:50'),
-    Constants.hhmmToMin('19:00'), Constants.hhmmToMin('19:50')
-  ];
+  // 旧版「第 N 节」的开始时间（分钟），仅用于把旧数据迁移到时间轴
+  static readonly LEGACY_SECTION_STARTS: number[] = [480, 530, 600, 650, 840, 890, 960, 1010, 1140, 1190];
 
   static readonly COURSE_COLORS: string[] = [
     '#4F8DF5', '#8A6FE8', '#3AA677', '#F08A3C',
@@ -46,6 +41,7 @@ export class Constants {
   ];
 
   static readonly MAX_COURSE_COLORS: number = 16;
+  static readonly MAX_WEEKS: number = 30;
 
   static readonly BG_MODE_NONE: string = 'none';
   static readonly BG_MODE_COLOR: string = 'color';
@@ -69,10 +65,44 @@ export class Constants {
     return `${h < 10 ? `0${h}` : h}:${m < 10 ? `0${m}` : m}`;
   }
 
-  static sectionRangeTime(startSection: number, endSection: number): string {
-    const start: number = Constants.SECTION_START_MINUTES[startSection - 1];
-    const end: number = Constants.SECTION_START_MINUTES[endSection - 1] + 50;
-    return `${Constants.minToHhmm(start)}-${Constants.minToHhmm(end)}`;
+  static legacySectionStartMin(section: number): number {
+    const idx: number = Math.max(0, Math.min(section - 1, Constants.LEGACY_SECTION_STARTS.length - 1));
+    return Constants.LEGACY_SECTION_STARTS[idx];
+  }
+
+  static clampMin(min: number): number {
+    if (min < Constants.DAY_START_MIN) {
+      return Constants.DAY_START_MIN;
+    }
+    if (min > Constants.DAY_END_MIN) {
+      return Constants.DAY_END_MIN;
+    }
+    return min;
+  }
+
+  static snapFloorMin(min: number): number {
+    const rel: number = Constants.clampMin(min) - Constants.DAY_START_MIN;
+    return Constants.DAY_START_MIN + Math.floor(rel / Constants.UNIT_MIN) * Constants.UNIT_MIN;
+  }
+
+  static snapCeilMin(min: number): number {
+    const rel: number = Constants.clampMin(min) - Constants.DAY_START_MIN;
+    return Constants.DAY_START_MIN + Math.ceil(rel / Constants.UNIT_MIN) * Constants.UNIT_MIN;
+  }
+
+  // 分钟 → 所在的 15 分钟格（从 1 开始）；恰在边界值（如 08:15）属于下一格
+  static unitOf(min: number): number {
+    return Math.floor((Constants.clampMin(min) - Constants.DAY_START_MIN) / Constants.UNIT_MIN) + 1;
+  }
+
+  // 第 unit 格（从 1 开始）的起始分钟
+  static unitStartMin(unit: number): number {
+    const u: number = Math.max(1, Math.min(unit, Constants.UNIT_COUNT));
+    return Constants.DAY_START_MIN + (u - 1) * Constants.UNIT_MIN;
+  }
+
+  static timeRangeText(startMin: number, endMin: number): string {
+    return `${Constants.minToHhmm(startMin)}-${Constants.minToHhmm(endMin)}`;
   }
 
   static isValidHex(color: string): boolean {

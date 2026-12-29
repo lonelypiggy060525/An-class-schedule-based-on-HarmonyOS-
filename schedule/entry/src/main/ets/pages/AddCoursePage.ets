@@ -12,8 +12,8 @@ struct AddCoursePage {
   @State teacher: string = '';
   @State location: string = '';
   @State dayOfWeek: number = 1;
-  @State startSection: number = 1;
-  @State endSection: number = 2;
+  @State startMin: number = Constants.DAY_START_MIN;
+  @State endMin: number = Constants.DAY_START_MIN + 45;
   @State startWeek: number = 1;
   @State endWeek: number = 20;
   @State weekType: number = 0;
@@ -27,7 +27,7 @@ struct AddCoursePage {
   @State accentColor: string = Constants.DEFAULT_COLOR;
   @State courseColors: string[] = [];
 
-  pickerTitles: string[] = ['开始节次', '结束节次', '开始周', '结束周'];
+  pickerTitles: string[] = ['开始时间', '结束时间', '开始周', '结束周'];
 
   aboutToAppear(): void {
     const context: common.Context = getContext(this) as common.Context;
@@ -36,14 +36,14 @@ struct AddCoursePage {
     const params = router.getParams() as Record<string, Object>;
     if (params) {
       const presetDay = params['presetDay'] as number;
-      const presetSection = params['presetSection'] as number;
-      if (presetDay !== undefined) {
+      const presetStartMin = params['presetStartMin'] as number;
+      if (presetDay !== undefined && presetDay >= 1 && presetDay <= Constants.WEEKDAY_COUNT) {
         this.dayOfWeek = presetDay;
       }
-      if (presetSection !== undefined) {
-        this.startSection = presetSection;
-        this.endSection = presetSection + 1 > Constants.TOTAL_SECTIONS
-          ? Constants.TOTAL_SECTIONS : presetSection + 1;
+      if (presetStartMin !== undefined && presetStartMin >= Constants.DAY_START_MIN &&
+        presetStartMin <= Constants.DAY_END_MIN - Constants.UNIT_MIN) {
+        this.startMin = presetStartMin;
+        this.endMin = Math.min(presetStartMin + 45, Constants.DAY_END_MIN);
       }
       const courseId = params['courseId'] as number;
       if (courseId !== undefined) {
@@ -77,15 +77,15 @@ struct AddCoursePage {
     this.teacher = c.teacher;
     this.location = c.location;
     this.dayOfWeek = c.dayOfWeek;
-    this.startSection = c.startSection;
-    this.endSection = c.endSection;
+    this.startMin = c.startMin;
+    this.endMin = c.endMin;
     this.startWeek = c.startWeek;
     this.endWeek = c.endWeek;
     this.weekType = c.weekType;
     if (c.color.length > 0 && Constants.isValidHex(c.color)) {
       this.color = c.color;
     } else {
-      this.color = Constants.shadeFor(this.accentColor, `${c.name}-${c.dayOfWeek}-${c.startSection}`);
+      this.color = Constants.shadeFor(this.accentColor, `${c.name}-${c.dayOfWeek}-${c.startMin}`);
     }
   }
 
@@ -94,6 +94,11 @@ struct AddCoursePage {
       this.errorText = '课程名称不能为空';
       return;
     }
+    if (this.endMin <= this.startMin) {
+      this.errorText = '结束时间需晚于开始时间';
+      return;
+    }
+    this.errorText = '';
     const context: common.Context = getContext(this) as common.Context;
     if (this.editingId <= 0 && !this.colorTouched) {
       const list = ScheduleRepository.getCourses(context);
@@ -110,8 +115,8 @@ struct AddCoursePage {
     course.teacher = this.teacher;
     course.location = this.location;
     course.dayOfWeek = this.dayOfWeek;
-    course.startSection = this.startSection;
-    course.endSection = this.endSection;
+    course.startMin = this.startMin;
+    course.endMin = this.endMin;
     course.startWeek = this.startWeek;
     course.endWeek = this.endWeek;
     course.weekType = this.weekType;
@@ -153,28 +158,28 @@ struct AddCoursePage {
   }
 
   @Builder
-  sectionPickerLine() {
+  timePickerLine() {
     Row() {
-      Text('节次')
+      Text('时间')
         .fontSize(14)
         .fontColor('#555555')
         .width(50)
-      Button(`第${this.startSection}节`)
+      Button(Constants.minToHhmm(this.startMin))
         .fontSize(13)
         .fontColor('#333333')
         .backgroundColor('#F0F2F6')
         .height(34)
-        .onClick(() => { this.openSectionPicker(0); })
+        .onClick(() => { this.openTimePicker(0); })
       Text(' 至 ')
         .fontSize(13)
         .fontColor('#999999')
-      Button(`第${this.endSection}节`)
+      Button(Constants.minToHhmm(this.endMin))
         .fontSize(13)
         .fontColor('#333333')
         .backgroundColor('#F0F2F6')
         .height(34)
-        .onClick(() => { this.openSectionPicker(1); })
-      Text(`（${Constants.SECTION_TIMES[this.startSection - 1]} - ${Constants.SECTION_TIMES[this.endSection - 1]}）`)
+        .onClick(() => { this.openTimePicker(1); })
+      Text(`（${this.endMin - this.startMin} 分钟）`)
         .fontSize(11)
         .fontColor('#999999')
     }
@@ -194,7 +199,7 @@ struct AddCoursePage {
         .fontColor('#333333')
         .backgroundColor('#F0F2F6')
         .height(34)
-        .onClick(() => { this.openSectionPicker(2); })
+        .onClick(() => { this.openTimePicker(2); })
       Text(' - ')
         .fontSize(13)
         .fontColor('#999999')
@@ -203,7 +208,7 @@ struct AddCoursePage {
         .fontColor('#333333')
         .backgroundColor('#F0F2F6')
         .height(34)
-        .onClick(() => { this.openSectionPicker(3); })
+        .onClick(() => { this.openTimePicker(3); })
       Text(this.weekTypeText())
         .fontSize(12)
         .fontColor(this.accentColor)
@@ -311,14 +316,14 @@ struct AddCoursePage {
     .padding({ top: 6, bottom: 6 })
   }
 
-  openSectionPicker(mode: number): void {
+  openTimePicker(mode: number): void {
     const opts: string[] = [];
     if (mode === 0 || mode === 1) {
-      for (let i = 1; i <= Constants.TOTAL_SECTIONS; i++) {
-        opts.push(`第${i}节`);
+      for (let m = Constants.DAY_START_MIN; m <= Constants.DAY_END_MIN; m += Constants.UNIT_MIN) {
+        opts.push(Constants.minToHhmm(m));
       }
     } else {
-      for (let i = 1; i <= 30; i++) {
+      for (let i = 1; i <= Constants.MAX_WEEKS; i++) {
         opts.push(`第${i}周`);
       }
     }
@@ -327,24 +332,40 @@ struct AddCoursePage {
     this.pickerVisible = true;
   }
 
-  onPickerSelect(index: number): void {
-    const value = index + 1;
+  pickerInitialIndex(): number {
     if (this.pickerMode === 0) {
-      this.startSection = value;
-      if (this.endSection < value) {
-        this.endSection = value;
+      return Math.round((this.startMin - Constants.DAY_START_MIN) / Constants.UNIT_MIN);
+    }
+    if (this.pickerMode === 1) {
+      return Math.round((this.endMin - Constants.DAY_START_MIN) / Constants.UNIT_MIN);
+    }
+    if (this.pickerMode === 2) {
+      return Math.max(0, this.startWeek - 1);
+    }
+    return Math.max(0, this.endWeek - 1);
+  }
+
+  onPickerSelect(index: number): void {
+    if (this.pickerMode === 0) {
+      this.startMin = Math.min(Constants.DAY_START_MIN + index * Constants.UNIT_MIN,
+        Constants.DAY_END_MIN - Constants.UNIT_MIN);
+      if (this.endMin <= this.startMin) {
+        this.endMin = Math.min(this.startMin + Constants.UNIT_MIN, Constants.DAY_END_MIN);
       }
     } else if (this.pickerMode === 1) {
-      this.endSection = value;
-      if (this.startSection > value) {
-        this.startSection = value;
+      const v: number = Constants.DAY_START_MIN + index * Constants.UNIT_MIN;
+      this.endMin = Math.max(v, Constants.DAY_START_MIN + Constants.UNIT_MIN);
+      if (this.startMin >= this.endMin) {
+        this.startMin = Math.max(this.endMin - Constants.UNIT_MIN, Constants.DAY_START_MIN);
       }
     } else if (this.pickerMode === 2) {
+      const value = index + 1;
       this.startWeek = value;
       if (this.endWeek < value) {
         this.endWeek = value;
       }
     } else {
+      const value = index + 1;
       this.endWeek = value;
       if (this.startWeek > value) {
         this.startWeek = value;
@@ -373,7 +394,7 @@ struct AddCoursePage {
         .width('100%')
         .padding({ left: 16, right: 8, top: 8, bottom: 4 })
 
-        List({ space: 0 }) {
+        List({ space: 0, initialIndex: this.pickerInitialIndex() }) {
           ForEach(this.pickerOptions, (opt: string, index: number) => {
             ListItem() {
               Column() {
@@ -487,7 +508,7 @@ struct AddCoursePage {
 
             Divider().color('#EEEEEE')
 
-            this.sectionPickerLine()
+            this.timePickerLine()
             this.weekRow()
             this.weekTypeRow()
             this.colorRow()

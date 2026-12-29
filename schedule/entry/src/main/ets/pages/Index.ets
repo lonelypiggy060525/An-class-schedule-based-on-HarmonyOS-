@@ -8,9 +8,9 @@ import { FormUpdateService } from '../service/FormUpdateService';
 
 interface GridCell {
   dayIdx: number;
-  startSection: number;
+  startUnit: number;
   span: number;
-  course: Course | undefined;
+  courses: Course[];
 }
 
 @Entry
@@ -24,6 +24,17 @@ struct Index {
   @State bgMode: string = Constants.BG_MODE_NONE;
   @State bgColor: string = '#FFFFFF';
   @State bgImage: string = '';
+  @State gridShiftX: number = 0;
+  @State stripShiftX: number = 0;
+
+  private followCurrentWeek: boolean = true;
+  private gridAnimating: boolean = false;
+  private pendingWeek: number = -1;
+  private gridPageWidth: number = 320;
+  private dragActive: boolean = false;
+  private readonly pillWidth: number = 38;
+  private readonly pillGap: number = 3;
+  private readonly stripSlide: number = 131;
 
   aboutToAppear(): void {
     const context: common.Context = getContext(this) as common.Context;
@@ -38,6 +49,11 @@ struct Index {
   onPageShow(): void {
     const context: common.Context = getContext(this) as common.Context;
     this.accentColor = ScheduleRepository.getAccentColor(context);
+    this.semesterStart = ScheduleRepository.getSemesterStart(context);
+    this.todayWeekday = WeekCalculator.getTodayWeekday();
+    if (this.followCurrentWeek) {
+      this.currentWeek = WeekCalculator.getCurrentWeek(this.semesterStart);
+    }
     this.loadTheme();
     this.loadCourses();
     FormUpdateService.pushUpdates(context);
@@ -55,20 +71,49 @@ struct Index {
     this.courses = ScheduleRepository.getCourses(context);
   }
 
-  courseOn(dayIdx: number, sectionIdx: number): Course | undefined {
+  activeCoursesOn(dayIdx: number): Course[] {
+    const list: Course[] = [];
     for (const c of this.courses) {
       if (c.dayOfWeek !== dayIdx) {
-        continue;
-      }
-      if (sectionIdx < c.startSection || sectionIdx > c.endSection) {
         continue;
       }
       if (!WeekCalculator.weekOn(this.currentWeek, c.startWeek, c.endWeek, c.weekType)) {
         continue;
       }
-      return c;
+      list.push(c);
     }
-    return undefined;
+    list.sort((a: Course, b: Course) => {
+      if (a.startMin !== b.startMin) {
+        return a.startMin - b.startMin;
+      }
+      return a.endMin - b.endMin;
+    });
+    return list;
+  }
+
+  groupCourses(list: Course[]): Course[][] {
+    const groups: Course[][] = [];
+    let cur: Course[] = [];
+    let curEnd: number = 0;
+    for (const c of list) {
+      if (cur.length === 0) {
+        cur = [c];
+        curEnd = c.endMin;
+      } else if (c.startMin < curEnd) {
+        cur.push(c);
+        if (c.endMin > curEnd) {
+          curEnd = c.endMin;
+        }
+      } else {
+        groups.push(cur);
+        cur = [c];
+        curEnd = c.endMin;
+      }
+    }
+    if (cur.length > 0) {
+      groups.push(cur);
+    }
+    return groups;
   }
 
   weekDateLabel(dayIdx: number): string {
@@ -85,10 +130,10 @@ struct Index {
     return dayIdx === this.todayWeekday;
   }
 
-  openAddCourse(dayIdx: number, sectionIdx: number): void {
+  openAddCourse(dayIdx: number, startMin: number): void {
     router.pushUrl({
       url: 'pages/AddCoursePage',
-      params: { presetDay: dayIdx, presetSection: sectionIdx }
+      params: { presetDay: dayIdx, presetStartMin: startMin }
     });
   }
 
@@ -102,19 +147,45 @@ struct Index {
   buildCells(): GridCell[] {
     const cells: GridCell[] = [];
     for (let d = 1; d <= Constants.WEEKDAY_COUNT; d++) {
-      for (let s = 1; s <= Constants.TOTAL_SECTIONS; s++) {
-        const course = this.courseOn(d, s);
-        if (course !== undefined) {
-          if (s === course.startSection) {
-            const span = course.endSection - course.startSection + 1;
-            cells.push({ dayIdx: d, startSection: s, span: span, course: course });
+      const groups = this.groupCourses(this.activeCoursesOn(d));
+      for (let u = 1; u <= Constants.UNIT_COUNT; u++) {
+        let covered = false;
+        for (const g of groups) {
+          const startU = Constants.unitOf(g[0].startMin);
+          let endMin = 0;
+          for (const c of g) {
+            if (c.endMin > endMin) {
+              endMin = c.endMin;
+            }
           }
-        } else {
-          cells.push({ dayIdx: d, startSection: s, span: 1, course: undefined });
+          const endU = Constants.unitOf(endMin - 1);
+          if (u === startU) {
+            cells.push({ dayIdx: d, startUnit: u, span: endU - startU + 1, courses: g });
+            covered = true;
+            break;
+          }
+          if (u > startU && u <= endU) {
+            covered = true;
+            break;
+          }
+        }
+        if (!covered) {
+          cells.push({ dayIdx: d, startUnit: u, span: 1, courses: [] });
         }
       }
     }
     return cells;
+  }
+
+  cellKey(cell: GridCell): string {
+    if (cell.courses.length === 0) {
+      return `d${cell.dayIdx}-u${cell.startUnit}-e-${this.accentColor}`;
+    }
+    const parts: string[] = [];
+    for (const c of cell.courses) {
+      parts.push(`c${c.id}-${c.color.length > 0 ? c.color : 'none'}`);
+    }
+    return `d${cell.dayIdx}-u${cell.startUnit}-${parts.join('_')}`;
   }
 
   @Builder
@@ -147,16 +218,16 @@ struct Index {
   }
 
   @Builder
-  emptyCell(day: number, section: number) {
+  emptyCell(day: number, unit: number) {
     Row() {
-      Text('＋')
-        .fontSize(16)
-        .fontColor(Constants.toRgba(this.accentColor, 0.4))
     }
     .width('100%')
     .height('100%')
-    .justifyContent(FlexAlign.Center)
-    .onClick(() => this.openAddCourse(day, section))
+    .border({
+      width: { top: (Constants.unitStartMin(unit) % 60) === 0 ? 1 : 0 },
+      color: '#E8E8E8'
+    })
+    .onClick(() => this.openAddCourse(day, Constants.unitStartMin(unit)))
   }
 
   build() {
@@ -183,24 +254,40 @@ struct Index {
             .fontSize(12)
             .fontColor('#888888')
           Text(`${this.currentWeek} 周`)
-            .fontSize(20)
+            .fontSize(18)
             .fontWeight(FontWeight.Bold)
             .fontColor('#1a1a1a')
+            .maxLines(1)
         }
+        .width(44)
+        .alignItems(HorizontalAlign.Start)
         .onClick(() => this.openWeekDialog())
 
-        ForEach(this.buildWeekButtons(), (item: WeekButton) => {
-          Button(item.label)
-            .fontSize(12)
-            .fontColor(item.active ? Color.White : '#333333')
-            .backgroundColor(item.active ? this.accentColor : '#F0F2F5')
-            .fontWeight(item.active ? FontWeight.Bold : FontWeight.Normal)
-            .borderRadius(item.active ? 15 : 6)
-            .shadow(item.active ? { radius: 8, color: `${this.accentColor}66`, offsetY: 2 } : { radius: 0, color: Color.Transparent })
-            .height(30)
-            .margin({ left: 4 })
-            .onClick(() => { this.currentWeek = item.week; })
-        }, (item: WeekButton) => `${item.week}`)
+        Row() {
+          Row() {
+            ForEach(this.buildWeekButtons(), (item: WeekButton) => {
+              Button(item.label)
+                .fontSize(12)
+                .fontColor(item.active ? Color.White : '#333333')
+                .backgroundColor(item.active ? this.accentColor : '#F0F2F5')
+                .fontWeight(item.active ? FontWeight.Bold : FontWeight.Normal)
+                .borderRadius(item.active ? 15 : 6)
+                .shadow(item.active ? { radius: 8, color: `${this.accentColor}66`, offsetY: 2 } : { radius: 0, color: Color.Transparent })
+                .height(30)
+                .width(this.pillWidth)
+                .padding(0)
+                .margin({ left: this.pillGap })
+                .onClick(() => { this.animateWeekSwitch(item.week); })
+            }, (item: WeekButton) => `${item.week}-${item.active ? 1 : 0}-${this.accentColor}`)
+          }
+          .height('100%')
+          .alignItems(VerticalAlign.Center)
+          .translate({ x: this.stripShiftX })
+        }
+        .width(this.pillWidth * 3 + this.pillGap * 3)
+        .height(36)
+        .alignItems(VerticalAlign.Center)
+        .clip(true)
 
         Blank()
 
@@ -210,20 +297,26 @@ struct Index {
             .fontColor(Color.White)
             .backgroundColor(this.accentColor)
             .height(30)
+            .width(40)
+            .padding(0)
             .onClick(() => { router.pushUrl({ url: 'pages/ImportPage' }); })
           Button('设置')
             .fontSize(12)
             .fontColor(Color.White)
             .backgroundColor(this.accentColor)
             .height(30)
-            .margin({ left: 6 })
+            .width(40)
+            .padding(0)
+            .margin({ left: 4 })
             .onClick(() => { router.pushUrl({ url: 'pages/SettingsPage' }); })
           Button('管理')
             .fontSize(12)
             .fontColor(Color.White)
             .backgroundColor(this.accentColor)
             .height(30)
-            .margin({ left: 6 })
+            .width(40)
+            .padding(0)
+            .margin({ left: 4 })
             .onClick(() => { router.pushUrl({ url: 'pages/CourseManagePage' }); })
           Button({ type: ButtonType.Circle }) {
             Text('+')
@@ -232,9 +325,10 @@ struct Index {
           }
           .width(32)
           .height(32)
-          .margin({ left: 6 })
+          .padding(0)
+          .margin({ left: 4 })
           .backgroundColor(this.accentColor)
-          .onClick(() => { this.openAddCourse(this.todayWeekday, 1); })
+          .onClick(() => { this.openAddCourse(this.todayWeekday > Constants.WEEKDAY_COUNT ? 1 : this.todayWeekday, Constants.DAY_START_MIN); })
         }
       }
       .width('100%')
@@ -291,61 +385,235 @@ struct Index {
       .width('100%')
 
       Grid() {
-        ForEach(this.timeLabels(), (section: number) => {
+        ForEach(this.timeLabels(), (unit: number) => {
           GridItem() {
-            Column() {
-              Text((section + 1).toString())
-                .fontSize(11)
-                .fontWeight(FontWeight.Bold)
-                .fontColor('#666666')
-              Text(Constants.SECTION_TIMES[section])
-                .fontSize(8)
-                .fontColor('#999999')
+            Row() {
+              Text(Constants.minToHhmm(Constants.unitStartMin(unit + 1)))
+                .fontSize((Constants.unitStartMin(unit + 1) % 60) === 0 ? 9 : 8)
+                .fontWeight((Constants.unitStartMin(unit + 1) % 60) === 0 ? FontWeight.Bold : FontWeight.Normal)
+                .fontColor((Constants.unitStartMin(unit + 1) % 60) === 0 ? '#666666' : '#BBBBBB')
+                .padding({ left: 3 })
             }
             .width('100%')
             .height('100%')
-            .justifyContent(FlexAlign.Start)
-            .padding(3)
+            .alignItems(VerticalAlign.Center)
           }
           .columnStart(0)
-          .rowStart(section)
-          .rowEnd(section)
-        }, (section: number) => `${section}`)
+          .rowStart(unit)
+          .rowEnd(unit)
+        }, (unit: number) => `${unit}`)
 
         ForEach(this.buildCells(), (cell: GridCell) => {
           GridItem() {
-            if (cell.course !== undefined) {
-              this.courseBlock(cell.course)
+            if (cell.courses.length === 1) {
+              this.courseBlock(cell.courses[0])
+            } else if (cell.courses.length > 1) {
+              Column({ space: 2 }) {
+                ForEach(cell.courses, (c: Course, idx: number) => {
+                  Column() {
+                    this.courseBlock(c)
+                  }
+                  .width('100%')
+                  .layoutWeight(1)
+                }, (c: Course, idx: number) => `cc-${c.id}-${c.color}-${idx}`)
+              }
+              .width('100%')
+              .height('100%')
             } else {
-              this.emptyCell(cell.dayIdx, cell.startSection)
+              this.emptyCell(cell.dayIdx, cell.startUnit)
             }
           }
           .columnStart(cell.dayIdx)
-          .rowStart(cell.startSection - 1)
-          .rowEnd(cell.startSection - 2 + cell.span)
-        }, (cell: GridCell) => `d${cell.dayIdx}-s${cell.startSection}-${cell.course !== undefined ? `c${cell.course.id}-${cell.course.color.length > 0 ? cell.course.color : 'none'}` : `e-${this.accentColor}`}`)
+          .rowStart(cell.startUnit - 1)
+          .rowEnd(cell.startUnit - 2 + cell.span)
+        }, (cell: GridCell) => this.cellKey(cell))
       }
-      .columnsTemplate('48px 1fr 1fr 1fr 1fr 1fr')
-      .rowsTemplate('1fr 1fr 1fr 1fr 1fr 1fr 1fr 1fr 1fr 1fr')
+      .columnsTemplate(`${this.timeColumnWidth()} 1fr 1fr 1fr 1fr 1fr`)
+      .rowsTemplate(this.rowsTemplateStr())
       .columnsGap(4)
-      .rowsGap(4)
+      .rowsGap(0)
       .width('100%')
       .layoutWeight(1)
     }
     .width('100%')
     .height('100%')
+    .translate({ x: this.gridShiftX })
+    .gesture(
+      PanGesture({ direction: PanDirection.Horizontal, distance: 6 })
+        .onActionStart(() => { this.onGridPanStart(); })
+        .onActionUpdate((event: GestureEvent) => { this.onGridPanUpdate(event.offsetX); })
+        .onActionEnd((event: GestureEvent) => { this.onGridPanEnd(event.offsetX, event.velocityX); })
+        .onActionCancel(() => { this.onGridPanEnd(0, 0); })
+    )
+    .onAreaChange((oldValue: Area, newValue: Area) => {
+      const w: number = Number(newValue.width);
+      if (!Number.isNaN(w) && w > 0) {
+        this.gridPageWidth = w;
+      }
+    })
+  }
+
+  timeColumnWidth(): string {
+    return `${vp2px(48)}px`;
+  }
+
+  rowsTemplateStr(): string {
+    const parts: string[] = [];
+    for (let i = 0; i < Constants.UNIT_COUNT; i++) {
+      parts.push('1fr');
+    }
+    return parts.join(' ');
   }
 
   timeLabels(): number[] {
     const arr: number[] = [];
-    for (let i = 0; i < Constants.TOTAL_SECTIONS; i++) {
+    for (let i = 0; i < Constants.UNIT_COUNT; i++) {
       arr.push(i);
     }
     return arr;
   }
 
+  jumpToWeek(week: number): void {
+    const cur = WeekCalculator.getCurrentWeek(this.semesterStart);
+    this.currentWeek = week;
+    this.followCurrentWeek = week === cur;
+  }
+
+  animateWeekSwitch(target: number): void {
+    if (this.gridAnimating) {
+      this.pendingWeek = target;
+      return;
+    }
+    if (target === this.currentWeek) {
+      return;
+    }
+    const dir: number = target > this.currentWeek ? 1 : -1;
+    this.gridAnimating = true;
+    animateTo({
+      duration: 110,
+      curve: Curve.EaseOut,
+      onFinish: () => {
+        this.swapAndSlideIn(target, dir);
+      }
+    }, () => {
+      this.gridShiftX = -dir * (this.gridPageWidth + 16);
+      this.stripShiftX = -dir * this.stripSlide;
+    });
+  }
+
+  swapAndSlideIn(target: number, dir: number): void {
+    this.jumpToWeek(target);
+    this.gridShiftX = dir * (this.gridPageWidth + 16);
+    this.stripShiftX = dir * this.stripSlide;
+    animateTo({
+      duration: 190,
+      curve: Curve.EaseOut,
+      onFinish: () => {
+        this.gridAnimating = false;
+        this.runPendingWeek();
+      }
+    }, () => {
+      this.gridShiftX = 0;
+      this.stripShiftX = 0;
+    });
+  }
+
+  runPendingWeek(): void {
+    const next: number = this.pendingWeek;
+    this.pendingWeek = -1;
+    if (next >= 0 && next !== this.currentWeek) {
+      this.animateWeekSwitch(next);
+    }
+  }
+
+  onGridPanStart(): void {
+    if (this.gridAnimating) {
+      return;
+    }
+    this.dragActive = true;
+  }
+
+  onGridPanUpdate(offsetX: number): void {
+    if (!this.dragActive || this.gridAnimating) {
+      return;
+    }
+    let dx: number = offsetX;
+    const blocked: boolean = (dx < 0 && this.currentWeek >= Constants.MAX_WEEKS) ||
+      (dx > 0 && this.currentWeek <= 1);
+    if (blocked) {
+      dx = dx / 4;
+    }
+    this.gridShiftX = dx;
+    const pageDist: number = this.gridPageWidth + 16;
+    let st: number = dx * this.stripSlide / pageDist;
+    if (st > this.stripSlide) {
+      st = this.stripSlide;
+    }
+    if (st < -this.stripSlide) {
+      st = -this.stripSlide;
+    }
+    this.stripShiftX = st;
+  }
+
+  onGridPanEnd(offsetX: number, velocityX: number): void {
+    if (!this.dragActive) {
+      return;
+    }
+    this.dragActive = false;
+    if (this.gridAnimating) {
+      return;
+    }
+    const threshold: number = Math.max(56, this.gridPageWidth * 0.22);
+    let target: number = -1;
+    if ((offsetX < -threshold || velocityX < -800) && this.currentWeek < Constants.MAX_WEEKS) {
+      target = this.currentWeek + 1;
+    } else if ((offsetX > threshold || velocityX > 800) && this.currentWeek > 1) {
+      target = this.currentWeek - 1;
+    }
+    this.gridAnimating = true;
+    if (target < 0) {
+      animateTo({
+        duration: 170,
+        curve: Curve.EaseOut,
+        onFinish: () => {
+          this.gridAnimating = false;
+          this.runPendingWeek();
+        }
+      }, () => {
+        this.gridShiftX = 0;
+        this.stripShiftX = 0;
+      });
+      return;
+    }
+    const dir: number = target > this.currentWeek ? 1 : -1;
+    animateTo({
+      duration: 100,
+      curve: Curve.EaseOut,
+      onFinish: () => {
+        this.swapAndSlideIn(target, dir);
+      }
+    }, () => {
+      this.gridShiftX = -dir * (this.gridPageWidth + 16);
+      this.stripShiftX = -dir * this.stripSlide;
+    });
+  }
+
   openWeekDialog(): void {
-    this.currentWeek = WeekCalculator.getCurrentWeek(this.semesterStart);
+    const weeks: string[] = [];
+    for (let i = 1; i <= Constants.MAX_WEEKS; i++) {
+      weeks.push(`第 ${i} 周`);
+    }
+    const cur = this.currentWeek;
+    TextPickerDialog.show({
+      range: weeks,
+      selected: Math.min(Math.max(cur - 1, 0), weeks.length - 1),
+      onAccept: (result: TextPickerResult) => {
+        const idx: number = result.index as number;
+        if (idx >= 0 && idx < weeks.length) {
+          this.animateWeekSwitch(idx + 1);
+        }
+      }
+    });
   }
 }
 

@@ -43,7 +43,7 @@ struct CourseManagePage {
       if (a.course.dayOfWeek !== b.course.dayOfWeek) {
         return a.course.dayOfWeek - b.course.dayOfWeek;
       }
-      return a.course.startSection - b.course.startSection;
+      return a.course.startMin - b.course.startMin;
     });
     this.items = list;
   }
@@ -70,18 +70,20 @@ struct CourseManagePage {
     return true;
   }
 
-  toggle(index: number): void {
+  toggleById(id: number): void {
     const next: ManageItem[] = [];
-    for (let i = 0; i < this.items.length; i++) {
+    for (const cur of this.items) {
       const item = new ManageItem();
-      item.course = this.items[i].course;
-      item.checked = this.items[i].checked;
-      if (i === index) {
-        item.checked = !item.checked;
-      }
+      item.course = cur.course;
+      item.checked = cur.course.id === id ? !cur.checked : cur.checked;
       next.push(item);
     }
     this.items = next;
+  }
+
+  rowKey(item: ManageItem): string {
+    const c = item.course;
+    return `c${c.id}-${item.checked ? 1 : 0}-${c.name}-${c.location}-${c.dayOfWeek}-${c.startMin}-${c.endMin}-${c.startWeek}-${c.endWeek}-${c.weekType}-${c.color}`;
   }
 
   toggleAll(): void {
@@ -168,11 +170,11 @@ struct CourseManagePage {
   }
 
   @Builder
-  courseRow(item: ManageItem, index: number) {
+  courseRow(item: ManageItem) {
     Row() {
       Checkbox()
         .select(item.checked)
-        .onChange(() => this.toggle(index))
+        .onChange(() => this.toggleById(item.course.id))
 
       Column() {
         Row() {
@@ -193,7 +195,7 @@ struct CourseManagePage {
         }
         .width('100%')
 
-        Text(`周${WEEKDAY_LABEL[item.course.dayOfWeek]} 第${item.course.startSection}-${item.course.endSection}节 · 第${item.course.startWeek}-${item.course.endWeek}周 · ${this.weekTypeText(item.course)}`)
+        Text(`周${WEEKDAY_LABEL[item.course.dayOfWeek]} ${Constants.timeRangeText(item.course.startMin, item.course.endMin)} · 第${item.course.startWeek}-${item.course.endWeek}周 · ${this.weekTypeText(item.course)}`)
           .fontSize(11)
           .fontColor('#666666')
           .margin({ top: 2 })
@@ -269,11 +271,11 @@ struct CourseManagePage {
         .justifyContent(FlexAlign.Center)
       } else {
         List({ space: 0 }) {
-          ForEach(this.items, (item: ManageItem, index: number) => {
+          ForEach(this.items, (item: ManageItem) => {
             ListItem() {
-              this.courseRow(item, index)
+              this.courseRow(item)
             }
-          }, (item: ManageItem, index: number) => `course-${item.course.id}`)
+          }, (item: ManageItem) => this.rowKey(item))
         }
         .width('100%')
         .layoutWeight(1)

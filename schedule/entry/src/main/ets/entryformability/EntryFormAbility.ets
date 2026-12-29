@@ -17,19 +17,24 @@ export default class EntryFormAbility extends FormExtensionAbility {
     if (formId.length > 0) {
       FormUpdateService.addFormId(this.context, formId);
     }
+    console.info(`[FormUpdate] onAddForm id=${formId}`);
     const data = FormUpdateService.buildWidgetData(this.context);
     return formBindingData.createFormBindingData(data);
   }
 
   onCastToNormalForm(formId: string): void {
+    FormUpdateService.addFormId(this.context, formId);
     this.pushData(formId);
   }
 
   onUpdateForm(formId: string): void {
+    console.info(`[FormUpdate] onUpdateForm id=${formId}`);
+    FormUpdateService.addFormId(this.context, formId);
     this.pushData(formId);
   }
 
   onFormEvent(formId: string, message: string): void {
+    FormUpdateService.addFormId(this.context, formId);
     this.pushData(formId);
   }
 

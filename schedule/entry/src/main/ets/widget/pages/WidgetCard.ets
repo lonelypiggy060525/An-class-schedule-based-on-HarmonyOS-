@@ -1,6 +1,6 @@
-const storage = new LocalStorage();
+const widgetStorage = new LocalStorage();
 
-@Entry(storage)
+@Entry(widgetStorage)
 @Component
 struct WidgetCard {
   @LocalStorageProp('weekText') weekText: string = '';
@@ -9,8 +9,8 @@ struct WidgetCard {
   @LocalStorageProp('accentColor') accentColor: string = '#4F8DF5';
   @LocalStorageProp('cardBg') cardBg: string = '#E9F1FE';
   @LocalStorageProp('widgetBgMode') widgetBgMode: string = 'none';
-  @LocalStorageProp('widgetBgColor') widgetBgColor: string = '#FFFFFF';
   @LocalStorageProp('widgetBgImage') widgetBgImage: string = '';
+  @LocalStorageProp('moreText') moreText: string = '';
   @LocalStorageProp('courseName0') courseName0: string = '';
   @LocalStorageProp('courseInfo0') courseInfo0: string = '';
   @LocalStorageProp('courseTime0') courseTime0: string = '';
@@ -87,6 +87,16 @@ struct WidgetCard {
     return this.courseTime5;
   }
 
+  slotIndices(): number[] {
+    const arr: number[] = [];
+    for (let i = 0; i < 6; i++) {
+      if (this.nameAt(i).length > 0) {
+        arr.push(i);
+      }
+    }
+    return arr;
+  }
+
   @Builder
   courseItem(index: number) {
     if (this.nameAt(index).length > 0) {
@@ -112,7 +122,7 @@ struct WidgetCard {
           .fontColor(this.accentColor)
       }
       .width('100%')
-      .padding(5)
+      .padding({ left: 6, right: 6, top: 2, bottom: 2 })
       .backgroundColor('#FFFFFF')
       .borderRadius(6)
     }
@@ -129,39 +139,50 @@ struct WidgetCard {
       Column() {
         Row() {
           Text(this.weekdayText)
-            .fontSize(13)
+            .fontSize(12)
             .fontWeight(FontWeight.Bold)
             .fontColor(this.accentColor)
           Text(this.weekText)
-            .fontSize(11)
+            .fontSize(10)
             .fontColor('#555555')
             .margin({ left: 8 })
         }
         .width('100%')
         .justifyContent(FlexAlign.Start)
 
-        Column({ space: 4 }) {
-          if (this.emptyText.length > 0 && this.nameAt(0).length === 0) {
+        if (this.emptyText.length > 0 && this.nameAt(0).length === 0) {
+          Column() {
             Text(this.emptyText)
               .fontSize(13)
               .fontColor('#777777')
-              .margin({ top: 6 })
-          } else {
-            this.courseItem(0)
-            this.courseItem(1)
-            this.courseItem(2)
-            this.courseItem(3)
-            this.courseItem(4)
-            this.courseItem(5)
           }
+          .width('100%')
+          .layoutWeight(1)
+          .justifyContent(FlexAlign.Center)
+        } else {
+          List({ space: 1 }) {
+            ForEach(this.slotIndices(), (i: number) => {
+              ListItem() {
+                this.courseItem(i)
+              }
+            }, (i: number) => `item-${i}-${this.nameAt(i)}-${this.timeAt(i)}`)
+            if (this.moreText.length > 0) {
+              ListItem() {
+                Text(this.moreText)
+                  .fontSize(10)
+                  .fontColor('#888888')
+              }
+            }
+          }
+          .width('100%')
+          .layoutWeight(1)
+          .margin({ top: 2 })
+          .scrollBar(BarState.Auto)
         }
-        .width('100%')
-        .layoutWeight(1)
-        .justifyContent(FlexAlign.Center)
       }
       .width('100%')
       .height('100%')
-      .padding(10)
+      .padding(6)
       .backgroundColor(this.widgetBgMode === 'image' ? 'rgba(255,255,255,0.8)' : this.cardBg)
     }
     .width('100%')

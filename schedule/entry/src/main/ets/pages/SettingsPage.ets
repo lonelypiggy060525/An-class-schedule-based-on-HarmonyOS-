@@ -108,6 +108,10 @@ struct SettingsPage {
     if (pick.length === 0) {
       pick = '#8A6FE8';
     }
+    if (this.courseColors.indexOf(pick) >= 0) {
+      this.statusText = '没有可添加的新颜色，请先修改已有颜色';
+      return;
+    }
     const list: string[] = [];
     for (const c of this.courseColors) {
       list.push(c);
@@ -141,11 +145,16 @@ struct SettingsPage {
 
   pickSheetColor(color: string): void {
     if (this.editingIndex >= 0 && this.editingIndex < this.courseColors.length) {
-      const list: string[] = [];
-      for (let i = 0; i < this.courseColors.length; i++) {
-        list.push(i === this.editingIndex ? color : this.courseColors[i]);
+      const dupIdx = this.courseColors.indexOf(color);
+      if (dupIdx >= 0 && dupIdx !== this.editingIndex) {
+        this.statusText = '该颜色已在色板中';
+      } else {
+        const list: string[] = [];
+        for (let i = 0; i < this.courseColors.length; i++) {
+          list.push(i === this.editingIndex ? color : this.courseColors[i]);
+        }
+        this.savePaletteWithRemap(list);
       }
-      this.savePaletteWithRemap(list);
     }
     this.sheetVisible = false;
   }

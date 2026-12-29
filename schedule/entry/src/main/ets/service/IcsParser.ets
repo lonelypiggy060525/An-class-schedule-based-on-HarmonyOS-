@@ -251,7 +251,9 @@ export class IcsParser {
 
   static parseDateTime(text: string): TimeInfo | undefined {
     let v = text;
+    let isUtc = false;
     if (v.endsWith('Z')) {
+      isUtc = true;
       v = v.substring(0, v.length - 1);
     }
     if (v.length < 8) {
@@ -267,9 +269,17 @@ export class IcsParser {
       const t = v.substring(9, 15);
       hour = Number.parseInt(t.substring(0, 2), 10);
       minute = Number.parseInt(t.substring(2, 4), 10);
+    } else if (v.length >= 13) {
+      const t = v.substring(9, 13);
+      hour = Number.parseInt(t.substring(0, 2), 10);
+      minute = Number.parseInt(t.substring(2, 4), 10);
     } else if (v.length === 8) {
       hour = 8;
       minute = 0;
+    }
+    if (Number.isNaN(y) || Number.isNaN(m) || Number.isNaN(d) ||
+      Number.isNaN(hour) || Number.isNaN(minute)) {
+      return undefined;
     }
     if (y < 1900 || m < 1 || m > 12 || d < 1 || d > 31) {
       return undefined;
@@ -277,9 +287,19 @@ export class IcsParser {
     if (hour < 0 || hour > 23 || minute < 0 || minute > 59) {
       return undefined;
     }
+    let total: number = hour * 60 + minute;
+    let dayOffset: number = 0;
+    if (isUtc) {
+      total += 8 * 60;
+      if (total >= 1440) {
+        total -= 1440;
+        dayOffset = 1;
+      }
+    }
+    const nd: Date = new Date(y, m - 1, d + dayOffset);
     return {
-      minute: hour * 60 + minute,
-      date: IcsParser.formatDate(y, m, d)
+      minute: total,
+      date: IcsParser.formatDate(nd.getFullYear(), nd.getMonth() + 1, nd.getDate())
     };
   }
 
@@ -305,21 +325,24 @@ export class IcsParser {
   }
 
   static toCourses(raw: RawEvent, semesterStart: string): Course[] {
-    const sections = IcsParser.minuteToSection(raw.startMinute, raw.endMinute);
-    if (sections[0] < 1 || sections[1] < 1) {
+    const range = IcsParser.snapRange(raw.startMinute, raw.endMinute);
+    if (range[0] < 0) {
       return [];
     }
     const weeks = IcsParser.dateRangeInWeeks(raw, semesterStart);
     const courses: Course[] = [];
     const days = raw.byDays.length > 0 ? raw.byDays : [IcsParser.parseDate(raw.startDate)];
     for (const day of days) {
+      if (day < 1 || day > Constants.WEEKDAY_COUNT) {
+        continue;
+      }
       const c: Course = new Course();
       c.name = raw.summary;
       c.location = raw.location;
       c.teacher = '';
       c.dayOfWeek = day;
-      c.startSection = sections[0];
-      c.endSection = sections[1];
+      c.startMin = range[0];
+      c.endMin = range[1];
       c.startWeek = weeks[0];
       c.endWeek = weeks[1];
       if (raw.interval === 2) {
@@ -327,6 +350,7 @@ export class IcsParser {
       } else {
         c.weekType = 0;
       }
+      c.color = '';
       courses.push(c);
     }
     return courses;
@@ -341,30 +365,21 @@ export class IcsParser {
     return [startWeek, Math.max(startWeek, startWeek + 19)];
   }
 
-  static minuteToSection(startMin: number, endMin: number): number[] {
+  // 把 ICS 的起止分钟对齐到 08:00 起每 15 分钟的时间轴：开始向下取整、结束向上取整，
+  // 超出时间轴范围（08:00-22:00）则返回 [-1, -1]
+  static snapRange(startMin: number, endMin: number): number[] {
     if (endMin <= startMin) {
-      endMin = startMin + 50;
+      endMin = startMin + 45;
     }
-    const times = Constants.SECTION_START_MINUTES;
-    let sIdx = -1;
-    let eIdx = -1;
-    for (let i = 0; i < times.length; i++) {
-      const secStart = times[i];
-      const secEnd = (i + 1 < times.length) ? times[i + 1] : times[i] + 50;
-      if (endMin > secStart && startMin < secEnd) {
-        if (sIdx < 0) {
-          sIdx = i;
-        }
-        eIdx = i;
-      }
-    }
-    if (sIdx < 0) {
+    if (endMin <= Constants.DAY_START_MIN || startMin >= Constants.DAY_END_MIN) {
       return [-1, -1];
     }
-    if (eIdx >= Constants.TOTAL_SECTIONS) {
-      eIdx = Constants.TOTAL_SECTIONS - 1;
+    const s: number = Constants.snapFloorMin(Math.max(startMin, Constants.DAY_START_MIN));
+    const e: number = Constants.snapCeilMin(Math.min(endMin, Constants.DAY_END_MIN));
+    if (e <= s) {
+      return [-1, -1];
     }
-    return [sIdx + 1, eIdx + 1];
+    return [s, e];
   }
 }
 

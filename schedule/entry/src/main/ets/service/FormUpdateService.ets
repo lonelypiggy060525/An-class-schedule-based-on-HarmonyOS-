@@ -1,6 +1,5 @@
 import { formBindingData, formProvider } from '@kit.FormKit';
 import { common } from '@kit.AbilityKit';
-import { preferences } from '@kit.ArkData';
 import { fileIo } from '@kit.CoreFileKit';
 import { Course } from '../model/Course';
 import { Constants } from '../common/Constants';
@@ -11,13 +10,25 @@ export class FormUpdateService {
 
   private static bgImageFd: number = -1;
   private static bgImageName: string = '';
+  private static bgImagePath: string = '';
   private static readonly MAX_WIDGET_IMG: number = 2 * 1024 * 1024;
+  private static readonly MAX_CARD_COURSES: number = 6;
+
+  // 注意：卡片提供方（FormExtensionAbility）与主应用可能处于不同进程，
+  // preferences 的跨进程缓存会互相覆盖（扩展进程写入的 formId 会被主进程 flush 掉的旧状态冲掉），
+  // 所以 formId 列表改存文件，读写都走磁盘。
+  private static formIdsPath(context: common.Context): string {
+    const appCtx: common.Context = context.getApplicationContext();
+    return `${appCtx.filesDir}/form_ids.json`;
+  }
 
   static getFormIds(context: common.Context): string[] {
-    const appCtx: common.Context = context.getApplicationContext();
-    const prefs = preferences.getPreferencesSync(appCtx, { name: Constants.PREF_NAME });
-    const str = prefs.getSync(Constants.KEY_FORM_IDS, '[]') as string;
+    const path: string = FormUpdateService.formIdsPath(context);
     try {
+      if (!fileIo.accessSync(path)) {
+        return [];
+      }
+      const str: string = fileIo.readTextSync(path);
       return JSON.parse(str) as string[];
     } catch (e) {
       return [];
@@ -44,10 +55,15 @@ export class FormUpdateService {
   }
 
   static saveFormIds(context: common.Context, list: string[]): void {
-    const appCtx: common.Context = context.getApplicationContext();
-    const prefs = preferences.getPreferencesSync(appCtx, { name: Constants.PREF_NAME });
-    prefs.putSync(Constants.KEY_FORM_IDS, JSON.stringify(list));
-    prefs.flush();
+    const path: string = FormUpdateService.formIdsPath(context);
+    try {
+      const file = fileIo.openSync(path,
+        fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
+      fileIo.writeSync(file.fd, JSON.stringify(list));
+      fileIo.closeSync(file);
+    } catch (e) {
+      console.error(`[FormUpdate] saveFormIds failed: ${e}`);
+    }
   }
 
   static buildWidgetData(context: common.Context): Record<string, Object> {
@@ -66,7 +82,7 @@ export class FormUpdateService {
       }
       todayCourses.push(c);
     }
-    todayCourses.sort((a: Course, b: Course) => a.startSection - b.startSection);
+    todayCourses.sort((a: Course, b: Course) => a.startMin - b.startMin);
 
     const accent = ScheduleRepository.getAccentColor(context);
     const bgMode = ScheduleRepository.getBgMode(context);
@@ -82,7 +98,8 @@ export class FormUpdateService {
         imgReady = false;
       }
     }
-    if (!imgReady && FormUpdateService.bgImageFd >= 0) {
+    const pathChanged = FormUpdateService.bgImagePath !== bgImage;
+    if (FormUpdateService.bgImageFd >= 0 && (!imgReady || pathChanged)) {
       try {
         fileIo.closeSync(FormUpdateService.bgImageFd);
       } catch (e) {
@@ -90,12 +107,18 @@ export class FormUpdateService {
       }
       FormUpdateService.bgImageFd = -1;
       FormUpdateService.bgImageName = '';
+      FormUpdateService.bgImagePath = '';
     }
-    if (imgReady && FormUpdateService.bgImageName.length === 0) {
-      const name = `bg${Date.now()}`;
-      const fd = fileIo.openSync(bgImage, fileIo.OpenMode.READ_ONLY).fd;
-      FormUpdateService.bgImageFd = fd;
-      FormUpdateService.bgImageName = name;
+    if (imgReady && FormUpdateService.bgImageFd < 0) {
+      try {
+        const name = `bg${Date.now()}`;
+        const fd = fileIo.openSync(bgImage, fileIo.OpenMode.READ_ONLY).fd;
+        FormUpdateService.bgImageFd = fd;
+        FormUpdateService.bgImageName = name;
+        FormUpdateService.bgImagePath = bgImage;
+      } catch (e) {
+        console.error('open bg image failed');
+      }
     }
     let cardBg = Constants.lighten(accent, 0.9);
     let widgetBgMode = Constants.BG_MODE_NONE;
@@ -115,24 +138,25 @@ export class FormUpdateService {
     const data: Record<string, Object> = {
       'weekText': `第${week}周`,
       'weekdayText': Constants.WEEKDAY_COUNT_FULL[weekday - 1],
-      'courseCount': todayCourses.length,
       'emptyText': todayCourses.length === 0 ? '今日无课' : '',
+      'todayCount': `${todayCourses.length}`,
+      'moreText': todayCourses.length > FormUpdateService.MAX_CARD_COURSES ?
+        `另 ${todayCourses.length - FormUpdateService.MAX_CARD_COURSES} 门课未显示` : '',
       'accentColor': accent,
       'widgetBgMode': widgetBgMode,
-      'widgetBgColor': widgetBgMode === Constants.BG_MODE_COLOR ? bgColor : '#FFFFFF',
       'widgetBgImage': widgetBgImageSrc,
       'cardBg': cardBg
     };
     if (Object.keys(formImages).length > 0) {
       data['formImages'] = formImages;
     }
-    for (let i = 0; i < todayCourses.length && i < 8; i++) {
+    for (let i = 0; i < todayCourses.length && i < FormUpdateService.MAX_CARD_COURSES; i++) {
       const c = todayCourses[i];
       data[`courseName${i}`] = c.name;
-      data[`courseInfo${i}`] = c.location.length > 0 ? `${c.startSection}-${c.endSection}节 ${c.location}` : `${c.startSection}-${c.endSection}节`;
-      data[`courseTime${i}`] = Constants.sectionRangeTime(c.startSection, c.endSection);
+      data[`courseInfo${i}`] = c.location;
+      data[`courseTime${i}`] = Constants.timeRangeText(c.startMin, c.endMin);
     }
-    for (let i = todayCourses.length; i < 8; i++) {
+    for (let i = todayCourses.length; i < FormUpdateService.MAX_CARD_COURSES; i++) {
       data[`courseName${i}`] = '';
       data[`courseInfo${i}`] = '';
       data[`courseTime${i}`] = '';
@@ -142,16 +166,19 @@ export class FormUpdateService {
 
   static async pushUpdates(context: common.Context): Promise<void> {
     const formIds = FormUpdateService.getFormIds(context);
+    console.info(`[FormUpdate] pushUpdates ids=${formIds.length} ${JSON.stringify(formIds)}`);
     if (formIds.length === 0) {
       return;
     }
     const data = FormUpdateService.buildWidgetData(context);
+    console.info(`[FormUpdate] bgMode=${data['widgetBgMode']} bgImage=${data['widgetBgImage']} cardBg=${data['cardBg']}`);
     const formData = formBindingData.createFormBindingData(data);
     for (const id of formIds) {
       try {
         await formProvider.updateForm(id, formData);
+        console.info(`[FormUpdate] updateForm ok ${id}`);
       } catch (e) {
-        console.error(`updateForm ${id} failed`);
+        console.error(`[FormUpdate] updateForm ${id} failed ${JSON.stringify(e)}`);
       }
     }
   }

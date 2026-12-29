@@ -4,7 +4,44 @@
 
 ## 版本记录
 
-### v0.1.2（当前）
+### v0.2.2（当前）
+- 2×2 小卡片补上上课地点：内容改为 周次 → 课程名 → 地点（灰） → 时间（主色） → 「今日 N 门课」；修了门数只数前 6 格的 bug（新增数据字段 `todayCount`，7 门也显示「今日 7 门课」）。
+- 2×4「今日课程」列表区加长：卡片内边距 10→6、条目纵向 padding 5→2、条目间距 4→1、表头字号 13/11→12/10 —— 6 门课 + 「另 N 门课未显示」一屏全显不再裁切；List 仍可滑动（`scrollBar(BarState.Auto)`）。
+- 注意：`scrollBarWidth` / `scrollBarColor` 在卡片里不支持（编译报 11706006 can't support form application），卡片内滚动条只能用 `scrollBar(BarState.Auto/Off)`。
+- 版本号：0.2.2 / 1000202。
+
+### v0.2.1
+- 桌面卡片新增另外两种规格：**今日课程·小（2×2）**（周次 + 第一门课名称/时间 + 今日共几门课）和**今日课程·大（4×4）**（大号两行条目：名称/地点 + 时间，6 条一屏全显）；原 **今日课程（2×4）** 保留。form_config.json 里三个 form 各固定一种规格、各有独立预览和名字，在卡片面板里分别添加。
+- 2×4 / 4×4 卡片课程区改为 **List 可滑动列表**（form 加 `isDynamic: true` 动态卡片，静态卡片不支持滑动）：条目固定两行样式（名称/地点 + 时间），当天课程多于一屏时上下滑动查看全部（≤6 条），不再压成单行或裁切；超过 6 条在列表末尾显示「另 N 门课未显示」。**升级前已添加过的旧卡片要删掉重加一次才变成动态卡片**。
+- 修复卡片数据不再更新的 bug：formId 列表原先存在 preferences 里，卡片扩展进程（FormExtensionAbility）与主应用跨进程时会互相覆盖（主应用保存课程时的 flush 冲掉扩展进程刚写入的 formId，`pushUpdates` 只推到已失效的旧 id）；改为存到应用 `filesDir/form_ids.json`（fileIo 读写），并在 onUpdateForm / onFormEvent / onCastToNormalForm 里补登记自愈。
+- 版本号：0.2.1 / 1000201。
+
+### v0.2.0
+- 移除「第几节课」概念，周表改为**时间轴**：每天 08:00–22:00，最小 15 分钟一格（共 56 格）。时间列每格标时间（整点深色加粗，一刻浅灰），整点处有分隔线；点空白格按该时间新建课程（默认 45 分钟）。
+- 课程数据改存起止分钟（`startMin`/`endMin`，对齐 15 分钟）；旧版「第 x-y 节」数据首次读取时自动迁移（如 第1-2节 08:00-09:40 → 08:00-09:45），改完即回写。
+- 添加/编辑页：「节次」两个按钮改为「时间」起止时间按钮（15 分钟步进，选项列表自动定位到当前值），右侧显示时长（分钟）。
+- ICS 导入：不再映射节次，开始时间向下取整、结束时间向上取整到 15 分钟（08:00–22:00 之外的事件丢弃）；候选列表、去重键改用起止时间。
+- 课程管理、桌面卡片改为显示时间段（如 10:00-11:45）；卡片第二行只显示地点。
+- 桌面卡片自适应：当天 ≤4 门课保持两行样式（名称/地点 + 时间）；≥5 门自动切紧凑单行（名称 + 时间，各行 `layoutWeight` 均分高度），6 门 + 「另 N 门课未显示」也完整显示（真机验证 5/6/7 门）；修复原先 5 门课时第 5 条被卡片底边裁切的问题。
+- 版本号：0.2.0 / 1000200。
+
+### v0.1.3
+- 真机（HarmonyOS 6、深色模式手机）问题修复：
+  - 强制浅色主题：`EntryAbility` 设 `COLOR_MODE_LIGHT`，修复深色模式下页面黑底、深色文字不可见、输入框白底白字。
+  - 周表时间列宽度改用 `vp2px(48)` 拼进 `columnsTemplate`（原 `48px` 为物理像素），修复真机时间文字竖排换行与星期表头错位；Grid 模板不认 `vp` 单位，写 `'48vp'` 会静默退化成单列。
+  - 顶栏按钮固定宽度（周按钮 38vp / 导入·设置·管理 40vp / ＋ 32vp，padding 0），窄屏不溢出：第N周不换行，出现 3 个周按钮时 ＋ 不再被挤出屏幕。
+  - 编辑页节次时间提示改为完整区间（`sectionRangeTime`，如 08:00-09:40；原来显示的是结束节的开始时间）。
+- 周表：同一周同一时段的冲突课程改为格内上下堆叠显示（按区间合并，不再只画第一门）。
+- 周表：`onPageShow` 刷新「今天」与当前周（手动切周后保留所选周次，点周标题回到当前周）；点「第N周」弹出周次选择器（1-30 周）可直接跳周。
+- 周表切换动画：点 W±1 或周次选择器切周时，表头+网格与顶部 W 按钮条一起按方向左右滑动（`animateTo` 两段式：110ms 滑出 → 换内容 → 190ms 滑入，宽度由 `onAreaChange` 实测；按钮条放在固定 3 格宽的裁剪容器里、内层 Row 做 translate；动画期间连续点按会排队执行）。
+- 课表左右滑动切周：`PanGesture(Horizontal)` 跟手拖动（拖动距离超过屏宽 22% 或速度超过 800vp/s 即切换，否则回弹；第 1 周向前 / 第 30 周向后有 1/4 阻尼）；拖动时顶部 W 按钮条与网格按比例跟手移动，松手后沿用同一滑动收尾动画。单击课程块/空格子不受影响。
+- ICS 导入：去重改为比对 名称+星期+起止节+起止周+单双周，且同批导入内也会去重（同名同时段不同周次不再被误判）。
+- 桌面卡片：数据按卡片 6 格填满，超出显示「另 N 门课未显示」；移除未使用的 `courseCount` / `widgetBgColor` 字段；`form_config` 的 `updateDuration` 改为 4（2 小时）。
+- 设置：修改色块时禁止改成色板内已有颜色；「添加一个颜色」没有可用新颜色时给出提示。
+- 元数据：`versionName` 0.1.3 / `versionCode` 1000003。
+- 说明：卡片背景图在真实 UI 中只能「移除背景 → 重新导入」，FormUpdateService 的 fd 按路径重开属于加固（另给 `openSync` 加了 try/catch）。
+
+### v0.1.2
 - 课程颜色修复：
   - 色板增删改后，通过 `remapCourseColors` 按「旧色板 → 新色板」同位置回写已有课程颜色，网格即时生效。
   - 编辑课程改色即时生效（ForEach 重建 key 纳入课程 id 与颜色）。
@@ -27,6 +64,8 @@
 
 DevEco Studio 打开 `schedule/` 目录即可构建。命令行（debug、无签名）示例：
 
+> 签名说明：`build-profile.json5` 的 `signingConfigs` 由 DevEco Studio「自动签名」生成，内容是本机 `~/.ohos/config` 下的绝对路径与加密口令，调试 Profile 还绑定了设备 UDID —— 不要提交到仓库；换机后在 DevEco 里重新勾选「Automatically generate signature」即可（登录华为账号后会把当前连接的手机 UDID 自动加进 Profile）。
+
 ```powershell
 $env:DEVECO_SDK_HOME = "C:\Program Files\Huawei\DevEco Studio\sdk"
 $env:Path = "C:\Program Files\Huawei\DevEco Studio\jbr\bin;" + $env:Path
@@ -38,9 +77,10 @@ $env:Path = "C:\Program Files\Huawei\DevEco Studio\jbr\bin;" + $env:Path
 - `schedule/entry/src/main/ets/service/`：业务与解析（FormUpdateService、WeekCalculator、IcsParser）
 - `schedule/entry/src/main/ets/repository/ScheduleRepository.ets`：持久化
 - `schedule/entry/src/main/ets/common/Constants.ets`：常量与颜色工具
-- `schedule/entry/src/main/ets/widget/pages/WidgetCard.ets`：桌面卡片
+- `schedule/entry/src/main/ets/widget/pages/`：桌面卡片（WidgetCard 2×4、WidgetCardSmall 2×2、WidgetCardLarge 4×4）
 
 ## 归档包
-- `课表-alpha-v0.1.0.zip`（老版本，历史归档，请勿改动）
-- `课表-v0.1.1.zip`（历史版本，请勿改动）
-- `课表-v0.1.2.zip`（当前版本）
+- `课表-alpha-v0.1.0.zip`（历史归档，请勿改动）
+- `课表-v0.1.1.zip`（历史归档，请勿改动）
+- `课表-v0.1.2.zip`（历史归档，请勿改动）
+- `课表-v0.2.2.zip`（当前版本）
