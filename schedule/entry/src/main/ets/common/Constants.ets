@@ -4,6 +4,8 @@ export class Constants {
   static readonly KEY_SEMESTER_START: string = 'semester_start';
   static readonly KEY_FORM_IDS: string = 'local_form_ids';
   static readonly KEY_FORM_LAST_SYNC: string = 'form_last_sync';
+  static readonly KEY_AXIS_COMFORT: string = 'axis_comfort';
+  static readonly KEY_AXIS_END_MIN: string = 'axis_end_min';
   static readonly KEY_ACCENT_COLOR: string = 'app_accent_color';
   static readonly KEY_COURSE_COLORS: string = 'course_colors_v1';
   static readonly KEY_BG_MODE: string = 'app_bg_mode';

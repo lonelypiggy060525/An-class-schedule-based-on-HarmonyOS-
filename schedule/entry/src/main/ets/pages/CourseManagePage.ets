@@ -15,6 +15,8 @@ const WEEKDAY_LABEL: string[] = ['', '一', '二', '三', '四', '五', '六', '
 @Entry
 @Component
 struct CourseManagePage {
+  @StorageProp('avoidTop') avoidTop: number = 0;
+  @StorageProp('avoidBottom') avoidBottom: number = 0;
   @State items: ManageItem[] = [];
   @State accentColor: string = Constants.DEFAULT_COLOR;
 
@@ -307,5 +309,6 @@ struct CourseManagePage {
     }
     .width('100%')
     .height('100%')
+    .padding({ top: this.avoidTop, bottom: this.avoidBottom })
   }
 }

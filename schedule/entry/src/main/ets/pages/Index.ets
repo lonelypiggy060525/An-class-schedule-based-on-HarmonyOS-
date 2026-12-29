@@ -1,4 +1,4 @@
-import { router } from '@kit.ArkUI';
+import { router, window } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
 import { Course } from '../model/Course';
 import { Constants } from '../common/Constants';
@@ -27,6 +27,13 @@ struct Index {
   @State gridShiftX: number = 0;
   @State stripShiftX: number = 0;
   @State actionsOpen: boolean = false;
+  @State comfortMode: boolean = false;
+  @State dayEndMin: number = Constants.DAY_END_MIN;
+  @State nowMin: number = 0;
+  @State timelineH: number = 0;
+  @State safeTop: number = 0;
+  @State safeBottom: number = 0;
+  private nowTimer: number = -1;
 
   private followCurrentWeek: boolean = true;
   private gridAnimating: boolean = false;
@@ -43,13 +50,56 @@ struct Index {
     this.currentWeek = WeekCalculator.getCurrentWeek(this.semesterStart);
     this.todayWeekday = WeekCalculator.getTodayWeekday();
     this.accentColor = ScheduleRepository.getAccentColor(context);
+    this.comfortMode = ScheduleRepository.getAxisComfort(context);
+    this.dayEndMin = ScheduleRepository.getAxisEndMin(context);
     this.loadTheme();
     this.loadCourses();
+    this.nowMin = this.calcNowMin();
+    this.initSafeArea();
+    this.nowTimer = setInterval(() => {
+      this.nowMin = this.calcNowMin();
+      this.todayWeekday = WeekCalculator.getTodayWeekday();
+    }, 30000);
+  }
+
+  initSafeArea(): void {
+    const context: common.Context = getContext(this) as common.Context;
+    window.getLastWindow(context).then((win: window.Window) => {
+      try {
+        const sys = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
+        const nav = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
+        const top: number = Math.round(px2vp(sys.topRect.height));
+        const bottom: number = Math.round(px2vp(nav.bottomRect.height));
+        this.safeTop = top;
+        this.safeBottom = bottom;
+        AppStorage.setOrCreate('avoidTop', top);
+        AppStorage.setOrCreate('avoidBottom', bottom);
+      } catch (e) {
+        console.error('[Index] getWindowAvoidArea failed');
+      }
+    }).catch((err: Error) => {
+      console.error(`[Index] getLastWindow failed ${JSON.stringify(err)}`);
+    });
+  }
+
+  aboutToDisappear(): void {
+    if (this.nowTimer >= 0) {
+      clearInterval(this.nowTimer);
+      this.nowTimer = -1;
+    }
+  }
+
+  calcNowMin(): number {
+    const d = new Date();
+    return d.getHours() * 60 + d.getMinutes();
   }
 
   onPageShow(): void {
     const context: common.Context = getContext(this) as common.Context;
     this.actionsOpen = false;
+    this.comfortMode = ScheduleRepository.getAxisComfort(context);
+    this.dayEndMin = ScheduleRepository.getAxisEndMin(context);
+    this.nowMin = this.calcNowMin();
     this.accentColor = ScheduleRepository.getAccentColor(context);
     this.semesterStart = ScheduleRepository.getSemesterStart(context);
     this.todayWeekday = WeekCalculator.getTodayWeekday();
@@ -148,9 +198,10 @@ struct Index {
 
   buildCells(): GridCell[] {
     const cells: GridCell[] = [];
+    const vis: number = this.visibleUnits();
     for (let d = 1; d <= Constants.WEEKDAY_COUNT; d++) {
       const groups = this.groupCourses(this.activeCoursesOn(d));
-      for (let u = 1; u <= Constants.UNIT_COUNT; u++) {
+      for (let u = 1; u <= vis; u++) {
         let covered = false;
         for (const g of groups) {
           const startU = Constants.unitOf(g[0].startMin);
@@ -160,7 +211,10 @@ struct Index {
               endMin = c.endMin;
             }
           }
-          const endU = Constants.unitOf(endMin - 1);
+          let endU = Constants.unitOf(endMin - 1);
+          if (endU > vis) {
+            endU = vis;
+          }
           if (u === startU) {
             cells.push({ dayIdx: d, startUnit: u, span: endU - startU + 1, courses: g });
             covered = true;
@@ -239,15 +293,18 @@ struct Index {
           .width('100%')
           .height('100%')
           .objectFit(ImageFit.Cover)
+          .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
         Column()
           .width('100%')
           .height('100%')
           .backgroundColor('rgba(255,255,255,0.5)')
+          .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
       } else if (this.bgMode === Constants.BG_MODE_COLOR) {
         Column()
           .width('100%')
           .height('100%')
           .backgroundColor(this.bgColor)
+          .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
       }
       Column() {
         Stack({ alignContent: Alignment.End }) {
@@ -291,6 +348,17 @@ struct Index {
         .height(36)
         .alignItems(VerticalAlign.Center)
         .clip(true)
+
+        if (this.currentWeek !== this.currentWeekNo()) {
+          Button('回本周')
+            .fontSize(11)
+            .fontColor(this.accentColor)
+            .backgroundColor(Constants.toRgba(this.accentColor, 0.14))
+            .height(26)
+            .padding({ left: 8, right: 8 })
+            .margin({ left: 6 })
+            .onClick(() => { this.animateWeekSwitch(this.currentWeekNo()); })
+        }
 
         Blank()
 
@@ -370,6 +438,7 @@ struct Index {
       }
       .width('100%')
       .height('100%')
+      .padding({ top: this.safeTop, bottom: this.safeBottom })
     }
     .width('100%')
     .height('100%')
@@ -382,6 +451,60 @@ struct Index {
       items.push({ week: w, label: `W${w}`, active: w === cur });
     }
     return items;
+  }
+
+  @Builder
+  timelineGrid(fixedHeight: number) {
+    Grid() {
+      ForEach(this.timeLabels(), (unit: number) => {
+        GridItem() {
+          Row() {
+            Text(Constants.minToHhmm(Constants.unitStartMin(unit + 1)))
+              .fontSize((Constants.unitStartMin(unit + 1) % 60) === 0 ? 9 : 8)
+              .fontWeight((Constants.unitStartMin(unit + 1) % 60) === 0 ? FontWeight.Bold : FontWeight.Normal)
+              .fontColor((Constants.unitStartMin(unit + 1) % 60) === 0 ? '#666666' : '#BBBBBB')
+              .padding({ left: 3 })
+          }
+          .width('100%')
+          .height('100%')
+          .alignItems(VerticalAlign.Center)
+        }
+        .columnStart(0)
+        .rowStart(unit)
+        .rowEnd(unit)
+      }, (unit: number) => `${unit}`)
+
+      ForEach(this.buildCells(), (cell: GridCell) => {
+        GridItem() {
+          if (cell.courses.length === 1) {
+            this.courseBlock(cell.courses[0])
+          } else if (cell.courses.length > 1) {
+            Column({ space: 2 }) {
+              ForEach(cell.courses, (c: Course, idx: number) => {
+                Column() {
+                  this.courseBlock(c)
+                }
+                .width('100%')
+                .layoutWeight(1)
+              }, (c: Course, idx: number) => `cc-${c.id}-${c.color}-${idx}`)
+            }
+            .width('100%')
+            .height('100%')
+          } else {
+            this.emptyCell(cell.dayIdx, cell.startUnit)
+          }
+        }
+        .columnStart(cell.dayIdx)
+        .rowStart(cell.startUnit - 1)
+        .rowEnd(cell.startUnit - 2 + cell.span)
+      }, (cell: GridCell) => this.cellKey(cell))
+    }
+    .columnsTemplate(`${this.timeColumnWidth()} 1fr 1fr 1fr 1fr 1fr`)
+    .rowsTemplate(this.rowsTemplateStr())
+    .columnsGap(4)
+    .rowsGap(0)
+    .width('100%')
+    .height(fixedHeight > 0 ? fixedHeight : '100%')
   }
 
   @Builder
@@ -410,56 +533,37 @@ struct Index {
       }
       .width('100%')
 
-      Grid() {
-        ForEach(this.timeLabels(), (unit: number) => {
-          GridItem() {
-            Row() {
-              Text(Constants.minToHhmm(Constants.unitStartMin(unit + 1)))
-                .fontSize((Constants.unitStartMin(unit + 1) % 60) === 0 ? 9 : 8)
-                .fontWeight((Constants.unitStartMin(unit + 1) % 60) === 0 ? FontWeight.Bold : FontWeight.Normal)
-                .fontColor((Constants.unitStartMin(unit + 1) % 60) === 0 ? '#666666' : '#BBBBBB')
-                .padding({ left: 3 })
-            }
-            .width('100%')
-            .height('100%')
-            .alignItems(VerticalAlign.Center)
-          }
-          .columnStart(0)
-          .rowStart(unit)
-          .rowEnd(unit)
-        }, (unit: number) => `${unit}`)
-
-        ForEach(this.buildCells(), (cell: GridCell) => {
-          GridItem() {
-            if (cell.courses.length === 1) {
-              this.courseBlock(cell.courses[0])
-            } else if (cell.courses.length > 1) {
-              Column({ space: 2 }) {
-                ForEach(cell.courses, (c: Course, idx: number) => {
-                  Column() {
-                    this.courseBlock(c)
-                  }
-                  .width('100%')
-                  .layoutWeight(1)
-                }, (c: Course, idx: number) => `cc-${c.id}-${c.color}-${idx}`)
-              }
-              .width('100%')
-              .height('100%')
-            } else {
-              this.emptyCell(cell.dayIdx, cell.startUnit)
+      if (this.comfortMode) {
+        Scroll() {
+          Stack({ alignContent: Alignment.TopStart }) {
+            this.timelineGrid(16 * this.visibleUnits())
+            if (this.showNowLine()) {
+              this.nowLineBar()
             }
           }
-          .columnStart(cell.dayIdx)
-          .rowStart(cell.startUnit - 1)
-          .rowEnd(cell.startUnit - 2 + cell.span)
-        }, (cell: GridCell) => this.cellKey(cell))
+          .width('100%')
+          .height(16 * this.visibleUnits())
+        }
+        .width('100%')
+        .layoutWeight(1)
+        .scrollBar(BarState.Off)
+        .edgeEffect(EdgeEffect.Spring)
+      } else {
+        Stack({ alignContent: Alignment.TopStart }) {
+          this.timelineGrid(0)
+          if (this.showNowLine()) {
+            this.nowLineBar()
+          }
+        }
+        .width('100%')
+        .layoutWeight(1)
+        .onAreaChange((oldValue: Area, newValue: Area) => {
+          const h: number = Number(newValue.height);
+          if (!Number.isNaN(h) && h > 0) {
+            this.timelineH = h;
+          }
+        })
       }
-      .columnsTemplate(`${this.timeColumnWidth()} 1fr 1fr 1fr 1fr 1fr`)
-      .rowsTemplate(this.rowsTemplateStr())
-      .columnsGap(4)
-      .rowsGap(0)
-      .width('100%')
-      .layoutWeight(1)
     }
     .width('100%')
     .height('100%')
@@ -483,9 +587,54 @@ struct Index {
     return `${vp2px(48)}px`;
   }
 
+  visibleUnits(): number {
+    const endMin: number = Math.max(Constants.DAY_START_MIN + Constants.UNIT_MIN,
+      Math.min(this.dayEndMin, Constants.DAY_END_MIN));
+    return Math.round((endMin - Constants.DAY_START_MIN) / Constants.UNIT_MIN);
+  }
+
+  currentWeekNo(): number {
+    return WeekCalculator.getCurrentWeek(this.semesterStart);
+  }
+
+  showNowLine(): boolean {
+    if (this.currentWeek !== this.currentWeekNo()) {
+      return false;
+    }
+    if (this.todayWeekday < 1 || this.todayWeekday > Constants.WEEKDAY_COUNT) {
+      return false;
+    }
+    const endMin: number = Math.min(this.dayEndMin, Constants.DAY_END_MIN);
+    return this.nowMin >= Constants.DAY_START_MIN && this.nowMin <= endMin;
+  }
+
+  nowLineY(): number {
+    if (this.comfortMode) {
+      return (this.nowMin - Constants.DAY_START_MIN) / Constants.UNIT_MIN * 16 - 0.75;
+    }
+    const endMin: number = Math.min(this.dayEndMin, Constants.DAY_END_MIN);
+    const total: number = endMin - Constants.DAY_START_MIN;
+    if (total <= 0 || this.timelineH <= 0) {
+      return -200;
+    }
+    return (this.nowMin - Constants.DAY_START_MIN) / total * this.timelineH - 0.75;
+  }
+
+  @Builder
+  nowLineBar() {
+    Row() {
+    }
+    .width('100%')
+    .height(1.5)
+    .backgroundColor('#FF453A')
+    .position({ x: 0, y: this.nowLineY() })
+    .hitTestBehavior(HitTestMode.None)
+  }
+
   rowsTemplateStr(): string {
     const parts: string[] = [];
-    for (let i = 0; i < Constants.UNIT_COUNT; i++) {
+    const n: number = this.visibleUnits();
+    for (let i = 0; i < n; i++) {
       parts.push('1fr');
     }
     return parts.join(' ');
@@ -493,7 +642,8 @@ struct Index {
 
   timeLabels(): number[] {
     const arr: number[] = [];
-    for (let i = 0; i < Constants.UNIT_COUNT; i++) {
+    const n: number = this.visibleUnits();
+    for (let i = 0; i < n; i++) {
       arr.push(i);
     }
     return arr;

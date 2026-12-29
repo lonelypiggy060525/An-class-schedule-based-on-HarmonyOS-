@@ -10,6 +10,8 @@ import { Constants } from '../common/Constants';
 @Entry
 @Component
 struct SettingsPage {
+  @StorageProp('avoidTop') avoidTop: number = 0;
+  @StorageProp('avoidBottom') avoidBottom: number = 0;
   @State semesterStart: string = '';
   @State tempYear: number = 2026;
   @State tempMonth: number = 9;
@@ -25,6 +27,8 @@ struct SettingsPage {
   @State bgMode: string = Constants.BG_MODE_NONE;
   @State bgColor: string = '#FFFFFF';
   @State bgImage: string = '';
+  @State comfortMode: boolean = false;
+  @State axisEndMin: number = Constants.DAY_END_MIN;
 
   aboutToAppear(): void {
     const context: common.Context = getContext(this) as common.Context;
@@ -38,6 +42,8 @@ struct SettingsPage {
     this.bgMode = ScheduleRepository.getBgMode(context);
     this.bgColor = ScheduleRepository.getBgColor(context);
     this.bgImage = ScheduleRepository.getBgImage(context);
+    this.comfortMode = ScheduleRepository.getAxisComfort(context);
+    this.axisEndMin = ScheduleRepository.getAxisEndMin(context);
   }
 
   openPicker(): void {
@@ -91,6 +97,20 @@ struct SettingsPage {
     ScheduleRepository.setCourseColors(context, list);
     FormUpdateService.pushUpdates(context);
     this.statusText = '课程配色已更新';
+  }
+
+  applyAxisEnd(endMin: number): void {
+    const context: common.Context = getContext(this) as common.Context;
+    this.axisEndMin = endMin;
+    ScheduleRepository.setAxisEndMin(context, endMin);
+    this.statusText = '时间轴显示范围已更新';
+  }
+
+  applyComfort(on: boolean): void {
+    const context: common.Context = getContext(this) as common.Context;
+    this.comfortMode = on;
+    ScheduleRepository.setAxisComfort(context, on);
+    this.statusText = on ? '已开启舒适行高，主页课表可上下滑动' : '已恢复标准行高';
   }
 
   addSwatch(): void {
@@ -444,6 +464,56 @@ struct SettingsPage {
 
             Divider().color('#EEEEEE').margin({ top: 16, bottom: 12 })
 
+            Text('时间轴')
+              .fontSize(13)
+              .fontColor('#333333')
+              .fontWeight(FontWeight.Bold)
+
+            Text('显示范围（每天结束时间）')
+              .fontSize(12)
+              .fontColor('#666666')
+              .margin({ top: 8 })
+            Row() {
+              ForEach([1320, 1200, 1080], (v: number) => {
+                Button(v === 1320 ? '08:00–22:00' : (v === 1200 ? '08:00–20:00' : '08:00–18:00'))
+                  .fontSize(12)
+                  .fontColor(this.axisEndMin === v ? Color.White : '#333333')
+                  .backgroundColor(this.axisEndMin === v ? this.accentColor : '#F0F2F5')
+                  .height(30)
+                  .padding({ left: 10, right: 10 })
+                  .margin({ right: 6 })
+                  .onClick(() => this.applyAxisEnd(v))
+              }, (v: number) => `axis-${v}-${this.axisEndMin === v ? 1 : 0}-${this.accentColor}`)
+            }
+            .width('100%')
+            .margin({ top: 6 })
+
+            Text('行高')
+              .fontSize(12)
+              .fontColor('#666666')
+              .margin({ top: 10 })
+            Row() {
+              Button('标准（一屏显示）')
+                .fontSize(12)
+                .fontColor(this.comfortMode ? '#333333' : Color.White)
+                .backgroundColor(this.comfortMode ? '#F0F2F5' : this.accentColor)
+                .height(30)
+                .padding({ left: 10, right: 10 })
+                .onClick(() => this.applyComfort(false))
+              Button('舒适（行高放大，可上下滑动）')
+                .fontSize(12)
+                .fontColor(this.comfortMode ? Color.White : '#333333')
+                .backgroundColor(this.comfortMode ? this.accentColor : '#F0F2F5')
+                .height(30)
+                .padding({ left: 10, right: 10 })
+                .margin({ left: 6 })
+                .onClick(() => this.applyComfort(true))
+            }
+            .width('100%')
+            .margin({ top: 6 })
+
+            Divider().color('#EEEEEE').margin({ top: 16, bottom: 12 })
+
             Row() {
               Text('课程配色（添加课程用的色板）')
                 .fontSize(13)
@@ -602,5 +672,6 @@ struct SettingsPage {
     }
     .width('100%')
     .height('100%')
+    .padding({ top: this.avoidTop, bottom: this.avoidBottom })
   }
 }

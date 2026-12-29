@@ -231,4 +231,31 @@ export class ScheduleRepository {
     ScheduleRepository.prefs?.putSync(Constants.KEY_BG_IMAGE, path);
     ScheduleRepository.prefs?.flush();
   }
+
+  static getAxisComfort(context: common.Context): boolean {
+    ScheduleRepository.init(context);
+    return (ScheduleRepository.prefs?.getSync(Constants.KEY_AXIS_COMFORT, '0') as string) === '1';
+  }
+
+  static setAxisComfort(context: common.Context, on: boolean): void {
+    ScheduleRepository.init(context);
+    ScheduleRepository.prefs?.putSync(Constants.KEY_AXIS_COMFORT, on ? '1' : '0');
+    ScheduleRepository.prefs?.flush();
+  }
+
+  static getAxisEndMin(context: common.Context): number {
+    ScheduleRepository.init(context);
+    const raw = ScheduleRepository.prefs?.getSync(Constants.KEY_AXIS_END_MIN, `${Constants.DAY_END_MIN}`) as string;
+    const v: number = Number(raw);
+    if (Number.isNaN(v) || v <= Constants.DAY_START_MIN + Constants.UNIT_MIN || v > Constants.DAY_END_MIN) {
+      return Constants.DAY_END_MIN;
+    }
+    return v;
+  }
+
+  static setAxisEndMin(context: common.Context, endMin: number): void {
+    ScheduleRepository.init(context);
+    ScheduleRepository.prefs?.putSync(Constants.KEY_AXIS_END_MIN, `${endMin}`);
+    ScheduleRepository.prefs?.flush();
+  }
 }

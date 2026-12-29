@@ -28,6 +28,23 @@ export default class EntryAbility extends UIAbility {
         hilog.error(DOMAIN, 'testTag', 'Failed to load the content. Cause: %{public}s', JSON.stringify(err));
         return;
       }
+      // 沉浸式：窗口延伸到状态栏/导航条下面，状态栏与导航条透明、图标深色
+      try {
+        const win = windowStage.getMainWindowSync();
+        win.setWindowLayoutFullScreen(true).catch((e: Error) => {
+          hilog.error(DOMAIN, 'testTag', 'setWindowLayoutFullScreen failed: %{public}s', JSON.stringify(e));
+        });
+        win.setWindowSystemBarProperties({
+          statusBarColor: '#00000000',
+          navigationBarColor: '#00000000',
+          statusBarContentColor: '#1A1A1A',
+          navigationBarContentColor: '#1A1A1A'
+        }).catch((e: Error) => {
+          hilog.error(DOMAIN, 'testTag', 'setWindowSystemBarProperties failed: %{public}s', JSON.stringify(e));
+        });
+      } catch (e) {
+        hilog.error(DOMAIN, 'testTag', 'immersive setup failed: %{public}s', JSON.stringify(e));
+      }
       hilog.info(DOMAIN, 'testTag', 'Succeeded in loading the content.');
     });
   }

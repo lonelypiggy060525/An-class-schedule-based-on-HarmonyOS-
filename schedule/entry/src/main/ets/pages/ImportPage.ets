@@ -16,6 +16,8 @@ interface ImportCandidate {
 @Entry
 @Component
 struct ImportPage {
+  @StorageProp('avoidTop') avoidTop: number = 0;
+  @StorageProp('avoidBottom') avoidBottom: number = 0;
   @State statusText: string = '';
   @State candidates: ImportCandidate[] = [];
   @State importing: boolean = false;
@@ -249,6 +251,7 @@ struct ImportPage {
     }
     .width('100%')
     .height('100%')
+    .padding({ top: this.avoidTop, bottom: this.avoidBottom })
   }
 
   countSelected(): number {

@@ -8,6 +8,8 @@ import { FormUpdateService } from '../service/FormUpdateService';
 @Entry
 @Component
 struct AddCoursePage {
+  @StorageProp('avoidTop') avoidTop: number = 0;
+  @StorageProp('avoidBottom') avoidBottom: number = 0;
   @State name: string = '';
   @State teacher: string = '';
   @State location: string = '';
@@ -545,6 +547,7 @@ struct AddCoursePage {
     }
     .width('100%')
     .height('100%')
+    .padding({ top: this.avoidTop, bottom: this.avoidBottom })
   }
 }
 
