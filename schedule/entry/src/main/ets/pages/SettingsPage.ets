@@ -491,7 +491,7 @@ struct SettingsPage {
               .margin({ top: 20 })
               .onClick(() => this.resetAll())
 
-            Text('节次时间默认：08:00 / 08:50 / 10:00 / 10:50 / 14:00 / 14:50 / 16:00 / 16:50 / 19:00 / 19:50')
+            Text('拾刻 Momento · 时间轴 08:00–22:00，最小 15 分钟一格')
               .fontSize(11)
               .fontColor('#AAAAAA')
               .textAlign(TextAlign.Center)
