@@ -20,8 +20,6 @@ struct SettingsPage {
   @State statusText: string = '';
   @State accentColor: string = '#4F8DF5';
   @State courseColors: string[] = [];
-  @State hexInput: string = '';
-  @State hexError: string = '';
   @State sheetVisible: boolean = false;
   @State editingIndex: number = -1;
   @State bgMode: string = Constants.BG_MODE_NONE;
@@ -72,22 +70,7 @@ struct SettingsPage {
     FormUpdateService.pushUpdates(context);
   }
 
-  applyAccent(color: string): void {
-    if (!Constants.isValidHex(color)) {
-      return;
-    }
-    const context: common.Context = getContext(this) as common.Context;
-    const oldAccent: string = this.accentColor;
-    if (oldAccent !== color) {
-      this.recolorCourses(context, oldAccent, this.courseColors.slice(), color, this.courseColors);
-    }
-    this.accentColor = color;
-    ScheduleRepository.setAccentColor(context, color);
-    FormUpdateService.pushUpdates(context);
-    this.statusText = '主色调已更新';
-  }
-
-  // 换主色/换主题时，把由旧主色自动派生的课程颜色按同档位映射到新主色；色板颜色按同索引映射；自定义颜色保留
+  // 换主题时，把由旧主色自动派生的课程颜色按同档位映射到新主色；色板颜色按同索引映射；自定义颜色保留
   recolorCourses(context: common.Context, oldAccent: string, oldPalette: string[],
     newAccent: string, newPalette: string[]): void {
     const oldShades: string[] = Constants.shadesOf(oldAccent, 8);
@@ -122,16 +105,6 @@ struct SettingsPage {
     }
     if (changed) {
       ScheduleRepository.saveCourses(context, courses);
-    }
-  }
-
-  applyCustomAccent(): void {
-    const v = this.hexInput.trim();
-    if (Constants.isValidHex(v)) {
-      this.hexError = '';
-      this.applyAccent(v);
-    } else {
-      this.hexError = '格式不正确，示例：#4F8DF5';
     }
   }
 
@@ -473,61 +446,6 @@ struct SettingsPage {
               .fontSize(13)
               .fontColor('#3AA677')
               .margin({ top: 8 })
-
-            Divider().color('#EEEEEE').margin({ top: 16, bottom: 12 })
-
-            Text('主色调（按钮、高亮、卡片会一起变）')
-              .fontSize(13)
-              .fontColor('#333333')
-              .fontWeight(FontWeight.Bold)
-
-            Row() {
-              ForEach(Constants.PRESET_ACCENTS, (c: string, idx: number) => {
-                Column() {
-                  Row() {
-                    if (this.accentColor === c) {
-                      Text('✓')
-                        .fontSize(11)
-                        .fontColor(Color.White)
-                    }
-                  }
-                  .width(30)
-                  .height(30)
-                  .borderRadius(15)
-                  .backgroundColor(c)
-                  .justifyContent(FlexAlign.Center)
-                  .border({ width: this.accentColor === c ? 2.5 : 1, color: this.accentColor === c ? '#333333' : '#DDDDDD' })
-                  .onClick(() => this.applyAccent(c))
-                }
-                .margin({ right: 10, bottom: 8 })
-              }, (c: string, idx: number) => `accent-${c}`)
-            }
-            .width('100%')
-
-            Row() {
-              TextInput({ text: this.hexInput, placeholder: '自定义色值，如 #4F8DF5' })
-                .height(38)
-                .layoutWeight(1)
-                .backgroundColor('#F5F7FA')
-                .borderRadius(8)
-                .onChange((value: string) => { this.hexInput = value; })
-              Button('应用')
-                .fontSize(13)
-                .fontColor(Color.White)
-                .backgroundColor(this.accentColor)
-                .height(38)
-                .margin({ left: 8 })
-                .onClick(() => this.applyCustomAccent())
-            }
-            .width('100%')
-            .margin({ top: 4 })
-
-            if (this.hexError.length > 0) {
-              Text(this.hexError)
-                .fontSize(12)
-                .fontColor('#E85A6A')
-                .margin({ top: 4 })
-            }
 
             Divider().color('#EEEEEE').margin({ top: 16, bottom: 12 })
 
